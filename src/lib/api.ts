@@ -342,6 +342,13 @@ export const competitionsApi = {
   closeSession: (id: string) => api<any>(`${comp}/${id}/session/close`, { method: "POST" }),
   feedbacks: (id: string) => api<any>(`${comp}/${id}/feedbacks`),
   participants: (id: string, q?: any) => api<any>(`${comp}/${id}/participants`, { query: q }),
+  removeParticipant: (compId: string, regId: string) =>
+    api<any>(`${comp}/${compId}/participants/${regId}`, { method: "DELETE" }),
+  resetData: (compId: string, clearRegistrations = true) =>
+    api<any>(`${comp}/${compId}/reset-data`, {
+      method: "POST",
+      body: { clear_registrations: clearRegistrations },
+    }),
   confirmCashPayment: (compId: string, regId: string) =>
     api<any>(`${comp}/${compId}/participants/${regId}/confirm-cash`, { method: "PATCH" }),
   confirmParticipantPayment: (compId: string, regId: string) =>

@@ -1390,6 +1390,18 @@ function CompetitionControls({
     { label: "Start finalization", Icon: Trophy, fn: () => competitionsApi.startFinalization(id) },
     { label: "Approve results", Icon: Trophy, fn: () => competitionsApi.approveResults(id), confirm: "Approved results become eligible for publishing." },
     { label: "Publish results", Icon: Send, fn: () => competitionsApi.publishResults(id), confirm: "Results go live on the public leaderboard." },
+    {
+      label: "Clear leaderboard, votes & scores",
+      Icon: RotateCcw,
+      fn: () => competitionsApi.resetData(id, false),
+      confirm: "This removes all submissions, judge scores, audience votes, and leaderboard rankings for this competition while keeping participant registrations.",
+    },
+    {
+      label: "Reset all registrations & leaderboard",
+      Icon: Trash2,
+      fn: () => competitionsApi.resetData(id, true),
+      confirm: "DANGER: This permanently clears ALL participant registrations, submissions, judge scores, audience votes, certificates, and leaderboard entries for this competition back to 0.",
+    },
   ];
 
   return (
@@ -2910,6 +2922,8 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [selectedParticipant, setSelectedParticipant] = useState<any | null>(null);
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState<"leaderboard" | "all" | null>(null);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { push } = useToast();
 
   const { data, loading, error, reload } = useResource(
@@ -3006,7 +3020,12 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
   };
 
   const handleRevertCash = async (regId: string, name: string) => {
-    if (!confirm(`Revert cash payment status for ${name || "this participant"} back to pending?`)) return;
+    const ok = await confirm(
+      "Revert cash payment?",
+      `Revert cash payment status for ${name || "this participant"} back to pending?`,
+      true
+    );
+    if (!ok) return;
     setActionLoading(regId);
     try {
       await competitionsApi.revertCashPayment(compId, regId);
@@ -3016,6 +3035,52 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
       push("error", err?.message || "Failed to revert cash payment.");
     } finally {
       setActionLoading(null);
+    }
+  };
+
+  const handleRemoveParticipant = async (regId: string, name?: string, email?: string) => {
+    const ok = await confirm(
+      `Remove ${name || email || "participant"}?`,
+      "This permanently deletes this registration along with their submissions, judge scores, audience votes, and leaderboard entry.",
+      true
+    );
+    if (!ok) return;
+    setActionLoading(`remove-${regId}`);
+    try {
+      await competitionsApi.removeParticipant(compId, regId);
+      push("success", `${name || email || "Participant"} removed cleanly.`);
+      if (selectedParticipant && (selectedParticipant._id === regId || selectedParticipant.registration_id === regId)) {
+        setSelectedParticipant(null);
+      }
+      reload();
+    } catch (err: any) {
+      push("error", err?.message || "Failed to remove participant.");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleResetCompetitionData = async (clearRegistrations: boolean) => {
+    const ok = await confirm(
+      clearRegistrations
+        ? `Reset ALL registrations & leaderboard for ${compTitle || "this competition"}?`
+        : `Clear leaderboard, votes & scores for ${compTitle || "this competition"}?`,
+      clearRegistrations
+        ? "This permanently clears ALL participant registrations, submissions, judge scores, audience votes, certificates, and leaderboard entries for this competition back to 0. Competition settings, categories, prizes, and judges stay intact."
+        : "This clears all submissions, judge scores, audience votes, and leaderboard rankings while keeping registered participants.",
+      true
+    );
+    if (!ok) return;
+    setResetBusy(clearRegistrations ? "all" : "leaderboard");
+    try {
+      const res = await competitionsApi.resetData(compId, clearRegistrations);
+      push("success", res?.message || "Competition data cleaned successfully.");
+      setSelectedParticipant(null);
+      reload();
+    } catch (err: any) {
+      push("error", err?.message || "Failed to reset competition data.");
+    } finally {
+      setResetBusy(null);
     }
   };
 
@@ -3752,6 +3817,40 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
         </div>
       </div>
 
+      {/* ── Cleanup & Reset Controls Bar ── */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-rose-500/25 bg-rose-500/[0.06] px-3.5 py-2.5">
+        <div className="min-w-0">
+          <p className="text-[11.5px] font-bold text-rose-200">Clean Test Entries &amp; Reset Leaderboard</p>
+          <p className="text-[10.5px] text-[var(--fg-muted)]">
+            Delete individual participants below, clear only votes/scores, or reset all registrations &amp; leaderboard back to 0.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            loading={resetBusy === "leaderboard"}
+            disabled={resetBusy !== null}
+            onClick={() => handleResetCompetitionData(false)}
+            className="text-[11px]"
+          >
+            <RotateCcw className="size-3.5" /> Clear Leaderboard &amp; Votes
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            loading={resetBusy === "all"}
+            disabled={resetBusy !== null}
+            onClick={() => handleResetCompetitionData(true)}
+            className="text-[11px]"
+          >
+            <Trash2 className="size-3.5" /> Reset All Data ({totalRegistered})
+          </Button>
+        </div>
+      </div>
+
       {/* ── Filter Pills & Search Bar Toolbar ── */}
       <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)]/60 p-2.5 backdrop-blur-sm">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -4099,6 +4198,22 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
             <div className="mt-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-t border-[var(--border)] pt-3">
               <Labeled label="Audio / submitted media">{cell("submission", r)}</Labeled>
               <Labeled label="Fee / payment method">{cell("fee", r)}</Labeled>
+              <Labeled label="Cleanup">
+                <button
+                  type="button"
+                  disabled={actionLoading === `remove-${r._id || r.registration_id}`}
+                  onClick={() => handleRemoveParticipant(r._id || r.registration_id, r.user_name, r.user_email)}
+                  className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 font-bold text-[10.5px] px-2.5 py-1 transition-all whitespace-nowrap disabled:opacity-50"
+                  title="Permanently delete this registration, votes, and scores"
+                >
+                  {actionLoading === `remove-${r._id || r.registration_id}` ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <Trash2 className="size-3" />
+                  )}
+                  Remove
+                </button>
+              </Labeled>
             </div>
           </article>
         )}
@@ -4215,9 +4330,28 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
                 ]}
               />
             </div>
+
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                loading={actionLoading === `remove-${selectedParticipant._id || selectedParticipant.registration_id}`}
+                onClick={() =>
+                  handleRemoveParticipant(
+                    selectedParticipant._id || selectedParticipant.registration_id,
+                    selectedParticipant.user_name,
+                    selectedParticipant.user_email
+                  )
+                }
+              >
+                <Trash2 className="size-3.5" /> Remove Participant &amp; Leaderboard Data
+              </Button>
+            </div>
           </div>
         </Modal>
       )}
+      {confirmDialog}
     </div>
   );
 }
