@@ -10,12 +10,14 @@ export function RoundStandingCard({
   isChecked,
   isAdvancingZone,
   displayRank,
+  hasScores = true,
   onToggle,
 }: {
   p: any;
   isChecked: boolean;
   isAdvancingZone: boolean;
   displayRank: number;
+  hasScores?: boolean;
   onToggle: () => void;
 }) {
   return (
@@ -24,7 +26,7 @@ export function RoundStandingCard({
         "rounded-2xl border p-3 transition-colors",
         isChecked
           ? "border-amber-500/50 bg-amber-500/10"
-          : isAdvancingZone
+          : isAdvancingZone && hasScores
           ? "border-emerald-500/30 bg-emerald-500/[0.06] hover:border-emerald-500/50"
           : "border-[var(--border)] bg-[var(--surface-2)]/50 hover:border-[var(--brand)]/40"
       )}
@@ -38,7 +40,9 @@ export function RoundStandingCard({
             aria-label={`Select ${p.name || p.user_name || "contestant"}`}
             className="rounded accent-amber-500"
           />
-          {displayRank === 1 ? (
+          {!hasScores ? (
+            <span className="grid size-6 shrink-0 place-items-center text-[11px] font-bold text-[var(--fg-muted)]">—</span>
+          ) : displayRank === 1 ? (
             <span className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-400 font-black text-[11px] text-slate-950">1</span>
           ) : displayRank === 2 ? (
             <span className="grid size-6 shrink-0 place-items-center rounded-full bg-slate-300 font-bold text-[11px] text-slate-900">2</span>
@@ -100,16 +104,18 @@ export function RoundStandingCard({
 export function ResultStandingCard({
   p,
   rank,
+  hasScores = true,
   onInspect,
 }: {
   p: any;
   rank: number;
+  hasScores?: boolean;
   onInspect: () => void;
 }) {
   const r = rank;
-  const is1 = r === 1;
-  const is2 = r === 2;
-  const is3 = r === 3;
+  const is1 = hasScores && r === 1;
+  const is2 = hasScores && r === 2;
+  const is3 = hasScores && r === 3;
   const hasJudgeDetails = Array.isArray(p.judge_details) && p.judge_details.length > 0;
 
   return (
@@ -127,7 +133,9 @@ export function ResultStandingCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-[240px] flex-1 items-center gap-2.5">
-          {is1 ? (
+          {!hasScores ? (
+            <span className="grid size-6 shrink-0 place-items-center text-[11px] font-bold text-[var(--fg-muted)]">—</span>
+          ) : is1 ? (
             <span className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-400 font-black text-[11px] text-slate-950 shadow-sm">1</span>
           ) : is2 ? (
             <span className="grid size-6 shrink-0 place-items-center rounded-full bg-slate-300 font-bold text-[11px] text-slate-900 shadow-sm">2</span>
@@ -152,7 +160,11 @@ export function ResultStandingCard({
           <span className="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[10.5px] font-bold text-violet-300">
             {p.category || "General"}
           </span>
-          {is1 ? (
+          {!hasScores ? (
+            <span className="rounded-full border border-slate-500/30 bg-slate-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-slate-300">
+              Pending Score
+            </span>
+          ) : is1 ? (
             <span className="rounded-full border border-amber-500/40 bg-amber-500/20 px-2.5 py-0.5 text-[10px] font-black text-amber-300">
               1st Champion
             </span>

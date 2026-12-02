@@ -3067,7 +3067,7 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
         : `Clear leaderboard, votes & scores for ${compTitle || "this competition"}?`,
       clearRegistrations
         ? "This permanently clears ALL participant registrations, submissions, judge scores, audience votes, certificates, and leaderboard entries for this competition back to 0. Competition settings, categories, prizes, and judges stay intact."
-        : "This clears all submissions, judge scores, audience votes, and leaderboard rankings while keeping registered participants.",
+        : "This resets all live stage lineups, venue attendance, knockout round progression, judge scores, audience votes, and official leaderboard results back to 0 while keeping registered participants and uploaded media.",
       true
     );
     if (!ok) return;
@@ -4927,6 +4927,12 @@ function CompetitionRoundsPanel({ compId, compTitle }: { compId: string; compTit
               const isChecked = selectedIds.has(id);
               const isAdvancingZone = idx < advancingCount;
               const displayRank = selectedCategory !== "ALL" ? (idx + 1) : (p.rank ?? (idx + 1));
+              const hasAnyRoundScores = filteredParticipants.some(
+                (x: any) =>
+                  Number(x.judge_score || 0) > 0 ||
+                  Number(x.audience_votes || 0) > 0 ||
+                  Number(x.points ?? x.final_score ?? 0) > 0
+              );
 
               return (
                 <RoundStandingCard
@@ -4935,6 +4941,7 @@ function CompetitionRoundsPanel({ compId, compTitle }: { compId: string; compTit
                   isChecked={isChecked}
                   isAdvancingZone={isAdvancingZone}
                   displayRank={displayRank}
+                  hasScores={hasAnyRoundScores}
                   onToggle={() => handleToggleSelect(id)}
                 />
               );
@@ -5218,7 +5225,19 @@ function CompetitionResultsAdminPanel({
     });
   }, [participantsList, search, selectedCategory, lbData?.category_leaderboards]);
 
-  const top3 = filteredParticipants.slice(0, 3);
+  const hasAnyScoresOrVotes = useMemo(
+    () =>
+      filteredParticipants.some(
+        (p: any) =>
+          Number(p.effectiveScore || 0) > 0 ||
+          Number(p.judge_score || 0) > 0 ||
+          Number(p.audience_votes || 0) > 0 ||
+          Number(p.judge_score_count || 0) > 0
+      ),
+    [filteredParticipants]
+  );
+
+  const top3 = hasAnyScoresOrVotes ? filteredParticipants.slice(0, 3) : [];
   const publicResultsUrl = `https://upgradetalentsindia.in/competitions/${compId}/results`;
 
   return (
@@ -5397,7 +5416,18 @@ function CompetitionResultsAdminPanel({
         </div>
       </div>
 
-      {/* ── Top 3 Winners Podium Cards ── */}
+      {/* ── Top 3 Winners Podium Cards (only shown once scores or votes exist) ── */}
+      {!lbLoading && filteredParticipants.length > 0 && !hasAnyScoresOrVotes && (
+        <div className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.06] px-5 py-4 flex items-center gap-3 text-xs">
+          <Trophy className="size-5 shrink-0 text-amber-400" />
+          <div>
+            <p className="font-bold text-amber-200">No Judge Scores or Votes Recorded Yet</p>
+            <p className="text-[11px] text-[var(--fg-muted)] mt-0.5">
+              All {filteredParticipants.length} registered contestants are currently at 0 points. The winners podium (Champion, 1st Runner-Up, 2nd Runner-Up) will appear automatically once judging scores or audience votes are recorded.
+            </p>
+          </div>
+        </div>
+      )}
       {top3.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
           {/* 🥈 2nd Place */}
@@ -5553,6 +5583,7 @@ function CompetitionResultsAdminPanel({
                   key={p.registration_id || p.email || p.user_email || idx}
                   p={p}
                   rank={p.displayRank}
+                  hasScores={hasAnyScoresOrVotes}
                   onInspect={() => setInspectParticipant(p)}
                 />
               );
