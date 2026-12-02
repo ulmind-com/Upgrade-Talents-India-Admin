@@ -2088,6 +2088,7 @@ function InlineMediaPlayer({ item, compact = false }: { item: any; compact?: boo
 
 function CompetitionStagePanel({ compId, compTitle }: { compId: string; compTitle?: string }) {
   const { push } = useToast();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [filterTab, setFilterTab] = useState<"ALL" | "PRESENT" | "WAITING" | "COMPLETED">("ALL");
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
@@ -2259,6 +2260,25 @@ function CompetitionStagePanel({ compId, compTitle }: { compId: string; compTitl
       reload();
     } catch (e: any) {
       push("error", e?.message || "Failed to clear stage.");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handleResetStageSection = async () => {
+    const ok = await confirm(
+      "Reset Live Stage, Attendance & Scores?",
+      "This clears the current performer, venue attendance lineup, stage history, judge scores, and round rankings back to 0 while keeping registered participants.",
+      true
+    );
+    if (!ok) return;
+    setActionLoading("reset-stage");
+    try {
+      await competitionsApi.resetData(compId, false);
+      push("success", "Live stage, attendance, rounds, and scores reset.");
+      reload();
+    } catch (e: any) {
+      push("error", e?.message || "Failed to reset live stage.");
     } finally {
       setActionLoading(null);
     }
@@ -2494,6 +2514,18 @@ function CompetitionStagePanel({ compId, compTitle }: { compId: string; compTitl
               End Performance
             </Button>
           )}
+
+          <Button
+            size="sm"
+            variant="danger"
+            onClick={handleResetStageSection}
+            loading={actionLoading === "reset-stage"}
+            disabled={!!actionLoading}
+            className="text-xs font-bold"
+            title="Reset live stage lineup, attendance, rounds & scores"
+          >
+            <RotateCcw className="size-3.5 mr-1" /> Reset Stage
+          </Button>
 
           <Button
             size="sm"
@@ -2910,6 +2942,7 @@ function CompetitionStagePanel({ compId, compTitle }: { compId: string; compTitl
           }}
         />
       </div>
+      {confirmDialog}
     </div>
   );
 }
@@ -4358,6 +4391,7 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
 
 function CompetitionRoundsPanel({ compId, compTitle }: { compId: string; compTitle?: string }) {
   const { push } = useToast();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [selectedRound, setSelectedRound] = useState<number>(1);
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [advancingCount, setAdvancingCount] = useState<number>(20);
@@ -4365,6 +4399,7 @@ function CompetitionRoundsPanel({ compId, compTitle }: { compId: string; compTit
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [configureModalOpen, setConfigureModalOpen] = useState(false);
+  const [showUnscored, setShowUnscored] = useState(false);
   const [search, setSearch] = useState("");
 
   const { data: roundsData, loading: roundsLoading, reload: reloadRounds } = useResource(
@@ -4491,8 +4526,30 @@ function CompetitionRoundsPanel({ compId, compTitle }: { compId: string; compTit
     return Array.from(set);
   }, [lbData?.categories, participantsList]);
 
+  const hasAnyRoundScores = useMemo(
+    () =>
+      participantsList.some(
+        (x: any) =>
+          Number(x.judge_score || 0) > 0 ||
+          Number(x.audience_votes || 0) > 0 ||
+          Number(x.points ?? x.final_score ?? 0) > 0 ||
+          Number(x.judge_score_count || 0) > 0
+      ),
+    [participantsList]
+  );
+
   const filteredParticipants = useMemo(() => {
     let list = participantsList;
+    if (selectedRound === 1 && !showUnscored) {
+      list = list.filter(
+        (p: any) =>
+          Number(p.judge_score || 0) > 0 ||
+          Number(p.audience_votes || 0) > 0 ||
+          Number(p.points ?? p.final_score ?? 0) > 0 ||
+          Number(p.judge_score_count || 0) > 0 ||
+          p.round_status === "ELIMINATED"
+      );
+    }
     if (selectedCategory !== "ALL") {
       list = list.filter(
         (p: any) => (p.category || "General").trim().toLowerCase() === selectedCategory.trim().toLowerCase()
@@ -4506,7 +4563,7 @@ function CompetitionRoundsPanel({ compId, compTitle }: { compId: string; compTit
         (p.email || p.user_email || "").toLowerCase().includes(q) ||
         (p.registration_reference || "").toLowerCase().includes(q)
     );
-  }, [participantsList, search, selectedCategory]);
+  }, [participantsList, search, selectedCategory, selectedRound, showUnscored]);
 
   const handleSelectTopN = (count: number) => {
     const newSet = new Set<string>();
@@ -4597,6 +4654,27 @@ function CompetitionRoundsPanel({ compId, compTitle }: { compId: string; compTit
     }
   };
 
+  const handleResetRoundsSection = async () => {
+    const ok = await confirm(
+      `Reset Rounds, Stages & Scores for ${compTitle || "this competition"}?`,
+      "This clears knockout round progressions, live stage attendance, judge scores, votes, and results back to Round 1 while keeping registered participants.",
+      true
+    );
+    if (!ok) return;
+    setActionLoading("reset-rounds");
+    try {
+      await competitionsApi.resetData(compId, false);
+      setSelectedIds(new Set());
+      push("success", "Rounds, stage progressions, and scores reset to Round 1.");
+      reloadRounds();
+      reloadLb();
+    } catch (e: any) {
+      push("error", e?.message || "Failed to reset rounds and scores.");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       {/* ── Top Knockout Pipeline Banner ── */}
@@ -4670,6 +4748,17 @@ function CompetitionRoundsPanel({ compId, compTitle }: { compId: string; compTit
               className="text-xs border-[var(--border)]"
             >
               <Settings className="size-3.5 mr-1.5" /> Configure Stages
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={handleResetRoundsSection}
+              loading={actionLoading === "reset-rounds"}
+              disabled={!!actionLoading}
+              className="text-xs font-bold"
+              title="Reset knockout progression, stage & scores back to Round 1"
+            >
+              <RotateCcw className="size-3.5 mr-1.5" /> Reset Rounds
             </Button>
             <Button
               size="sm"
@@ -4907,32 +4996,51 @@ function CompetitionRoundsPanel({ compId, compTitle }: { compId: string; compTit
         {lbLoading ? (
           <Loading rows={4} />
         ) : filteredParticipants.length === 0 ? (
-          <div className="p-8 text-center text-xs text-[var(--fg-muted)]">
-            No contestants or scores recorded for Round {selectedRound} yet.
+          <div className="p-8 text-center text-xs text-[var(--fg-muted)] flex flex-col items-center gap-3">
+            <p>
+              No scored performances or votes recorded for Round {selectedRound} yet.
+              {selectedRound === 1 && participantsList.length > 0 && !showUnscored
+                ? ` (${participantsList.length} registered participants are waiting to be scored.)`
+                : ""}
+            </p>
+            {selectedRound === 1 && participantsList.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowUnscored((v) => !v)}
+                className="cursor-pointer rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-amber-300 hover:border-amber-400"
+              >
+                {showUnscored ? "Hide Unscored Registered" : `Show Unscored Registered (${participantsList.length})`}
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            <label className="flex w-fit cursor-pointer items-center gap-2 px-1 text-[10.5px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">
-              <input
-                type="checkbox"
-                checked={selectedIds.size > 0 && selectedIds.size === filteredParticipants.length}
-                onChange={handleSelectAll}
-                className="rounded accent-amber-500"
-              />
-              Select all {filteredParticipants.length}
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+              <label className="flex w-fit cursor-pointer items-center gap-2 text-[10.5px] font-bold uppercase tracking-wider text-[var(--fg-muted)]">
+                <input
+                  type="checkbox"
+                  checked={selectedIds.size > 0 && selectedIds.size === filteredParticipants.length}
+                  onChange={handleSelectAll}
+                  className="rounded accent-amber-500"
+                />
+                Select all {filteredParticipants.length}
+              </label>
+              {selectedRound === 1 && showUnscored && (
+                <button
+                  type="button"
+                  onClick={() => setShowUnscored(false)}
+                  className="cursor-pointer text-[11px] font-semibold text-[var(--fg-muted)] hover:text-white underline"
+                >
+                  Hide unscored contestants
+                </button>
+              )}
+            </div>
 
             {filteredParticipants.map((p: any, idx: number) => {
               const id = p.registration_id || p.email || p.user_email;
               const isChecked = selectedIds.has(id);
-              const isAdvancingZone = idx < advancingCount;
+              const isAdvancingZone = hasAnyRoundScores && !isFinalRound && idx < advancingCount;
               const displayRank = selectedCategory !== "ALL" ? (idx + 1) : (p.rank ?? (idx + 1));
-              const hasAnyRoundScores = filteredParticipants.some(
-                (x: any) =>
-                  Number(x.judge_score || 0) > 0 ||
-                  Number(x.audience_votes || 0) > 0 ||
-                  Number(x.points ?? x.final_score ?? 0) > 0
-              );
 
               return (
                 <RoundStandingCard
@@ -5068,6 +5176,7 @@ function CompetitionRoundsPanel({ compId, compTitle }: { compId: string; compTit
           </div>
         </Modal>
       )}
+      {confirmDialog}
     </div>
   );
 }
@@ -5084,6 +5193,7 @@ function CompetitionResultsAdminPanel({
   const { push } = useToast();
   const [selectedRound, setSelectedRound] = useState<number>(1);
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
+  const [showUnscored, setShowUnscored] = useState<boolean>(false);
   const [search, setSearch] = useState("");
   const [inspectParticipant, setInspectParticipant] = useState<any | null>(null);
 
@@ -5225,6 +5335,7 @@ function CompetitionResultsAdminPanel({
     });
   }, [participantsList, search, selectedCategory, lbData?.category_leaderboards]);
 
+  const rawParticipants = filteredParticipants;
   const hasAnyScoresOrVotes = useMemo(
     () =>
       filteredParticipants.some(
@@ -5237,7 +5348,18 @@ function CompetitionResultsAdminPanel({
     [filteredParticipants]
   );
 
-  const top3 = hasAnyScoresOrVotes ? filteredParticipants.slice(0, 3) : [];
+  const visibleResultParticipants = useMemo(() => {
+    if (showUnscored) return rawParticipants;
+    return rawParticipants.filter(
+      (p: any) =>
+        Number(p.effectiveScore || 0) > 0 ||
+        Number(p.judge_score || 0) > 0 ||
+        Number(p.audience_votes || 0) > 0 ||
+        Number(p.judge_score_count || 0) > 0
+    );
+  }, [rawParticipants, showUnscored]);
+
+  const top3 = hasAnyScoresOrVotes ? visibleResultParticipants.slice(0, 3) : [];
   const publicResultsUrl = `https://upgradetalentsindia.in/competitions/${compId}/results`;
 
   return (
@@ -5315,6 +5437,21 @@ function CompetitionResultsAdminPanel({
               title="Open public results page in new tab"
             >
               <ExternalLink className="size-3.5 mr-1" /> View Public Page
+            </Button>
+
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => onAction(
+                "Reset results & scores",
+                () => competitionsApi.resetData(compId, false),
+                () => { setIsScoresPublic(false); reloadLb(); reloadRounds(); },
+                "Are you sure you want to reset all official results, judge scores, votes, stage progression & attendance back to 0? Registered participants stay intact."
+              )}
+              className="text-xs font-bold"
+              title="Reset official results, scores, votes & stage progression"
+            >
+              <RotateCcw className="size-3.5 mr-1" /> Reset Results
             </Button>
 
             <button
@@ -5565,19 +5702,43 @@ function CompetitionResultsAdminPanel({
             </span>
           </h4>
           <span className="text-xs text-[var(--fg-muted)]">
-            Total {filteredParticipants.length} contestants ranked
+            {hasAnyScoresOrVotes
+              ? `Total ${visibleResultParticipants.length} contestants ranked`
+              : `Total 0 scored (${filteredParticipants.length} registered)`}
           </span>
         </div>
 
         {lbLoading ? (
           <Loading rows={4} />
-        ) : filteredParticipants.length === 0 ? (
-          <div className="py-12 text-center text-xs text-[var(--fg-muted)]">
-            No contestants or judge scores recorded for Stage {selectedRound} in {selectedCategory === "ALL" ? "any category" : `category "${selectedCategory}"`}.
+        ) : visibleResultParticipants.length === 0 ? (
+          <div className="py-10 text-center text-xs text-[var(--fg-muted)] flex flex-col items-center gap-3">
+            <p>
+              No contestants or judge scores recorded for Stage {selectedRound} in {selectedCategory === "ALL" ? "any category" : `category "${selectedCategory}"`}.
+            </p>
+            {filteredParticipants.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowUnscored(true)}
+                className="cursor-pointer rounded-xl border border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs font-semibold text-amber-300 hover:border-amber-400"
+              >
+                Show Unscored Registered ({filteredParticipants.length})
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {filteredParticipants.map((p: any, idx: number) => {
+            {!hasAnyScoresOrVotes && showUnscored && (
+              <div className="flex justify-end px-1">
+                <button
+                  type="button"
+                  onClick={() => setShowUnscored(false)}
+                  className="cursor-pointer text-[11px] font-semibold text-[var(--fg-muted)] hover:text-white underline"
+                >
+                  Hide unscored contestants
+                </button>
+              </div>
+            )}
+            {visibleResultParticipants.map((p: any, idx: number) => {
               return (
                 <ResultStandingCard
                   key={p.registration_id || p.email || p.user_email || idx}
