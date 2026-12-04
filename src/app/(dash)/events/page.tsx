@@ -959,6 +959,10 @@ function EventBookingsInspector({
       (r.payment_method || "").toUpperCase() === "OFFLINE" ||
       r.cash_payment === true;
     const isCollected = r.cash_status === "COLLECTED" || r.cash_collect_done === true;
+    const rawPayStatus = (r.payment_status || "").toUpperCase();
+    const rawBookStatus = (r.booking_status || "").toUpperCase();
+    const isOnlinePaid = ["PAID", "SUCCESS", "NOT_REQUIRED"].includes(rawPayStatus);
+    const isCancelledOrExpired = ["CANCELLED", "EXPIRED"].includes(rawBookStatus) || rawPayStatus === "FAILED";
     return (
       <div className="flex flex-col gap-1 text-xs">
         {isCash ? (
@@ -973,9 +977,17 @@ function EventBookingsInspector({
             <Banknote className="size-3" />
             {isCollected ? "Cash Collected" : "Cash At Gate"}
           </span>
-        ) : (
+        ) : isOnlinePaid ? (
           <span className="inline-flex items-center gap-1 rounded border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase w-fit">
             <CreditCard className="size-3" /> Online Paid
+          </span>
+        ) : isCancelledOrExpired ? (
+          <span className="inline-flex items-center gap-1 rounded border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-400 uppercase w-fit">
+            <CreditCard className="size-3" /> {rawBookStatus === "EXPIRED" ? "Expired (Unpaid)" : "Cancelled"}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300 uppercase w-fit">
+            <Clock className="size-3" /> Payment Pending
           </span>
         )}
         <span className="font-mono text-[10px] text-[var(--fg-muted)]">
@@ -1029,6 +1041,10 @@ function EventBookingsInspector({
               Untick
             </button>
           </div>
+        ) : (r.booking_status || "").toUpperCase() !== "CONFIRMED" ? (
+          <span className="inline-flex items-center gap-1 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-[11px] font-mono text-amber-300">
+            {r.booking_status || "UNCONFIRMED"}
+          </span>
         ) : (
           <button
             type="button"
@@ -1636,7 +1652,7 @@ function EventBookingsInspector({
                     <div className="min-w-[220px] flex-1">{bookingCell("user", r)}</div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                       {bookingCell("booking_reference", r)}
-                      {bookingCell("booking_status", r)}
+                      {bookingCell("payment_status", r)}
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap items-start gap-x-6 gap-y-3 border-t border-[var(--border)] pt-3">
@@ -1850,6 +1866,10 @@ function EventBookingsModal({
     return isPresent ? (
       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10.5px] font-bold text-emerald-400">
         <Check className="size-3 stroke-[3]" /> PRESENT
+      </span>
+    ) : (r.booking_status || "").toUpperCase() !== "CONFIRMED" ? (
+      <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[10.5px] font-mono text-amber-300">
+        {r.booking_status || "UNCONFIRMED"}
       </span>
     ) : (
       <button
