@@ -490,11 +490,14 @@ function CompetitionCategoriesBuilder({
   );
 }
 
+const ALL_AUDIO_FORMATS = ["mp3", "wav", "m4a", "aac", "ogg", "opus", "flac", "amr", "wma", "aiff"];
+
 const SUBMISSION_PRESETS = [
+
   {
     id: "link_only",
     label: "🔗 Drive / YouTube Link Only",
-    hint: "Contestants only submit a video/drive link (No file or MP3 upload)",
+    hint: "Contestants only submit a video/drive link (No file or audio upload)",
     fields: [
       {
         name: "Performance Link",
@@ -509,25 +512,25 @@ const SUBMISSION_PRESETS = [
   },
   {
     id: "audio_only",
-    label: "🎵 MP3 Audio Only",
-    hint: "Contestants only upload an MP3 audio recording (.mp3 only)",
+    label: "🎵 Audio / Music Track",
+    hint: "Contestants upload any music or audio recording (MP3, WAV, M4A, AAC, WhatsApp Audio, etc.)",
     fields: [
       {
         name: "Audition Audio Track",
-        label: "MP3 Audio Recording",
+        label: "Audio / Music Recording",
         type: "AUDIO",
         required: true,
-        allowed_formats: ["mp3"],
-        max_size_mb: 20.0,
-        description: "Upload an MP3 audio file (.mp3 only)",
+        allowed_formats: ALL_AUDIO_FORMATS,
+        max_size_mb: 25.0,
+        description: "Upload any music or audio file (MP3, WAV, M4A, AAC, OGG, OPUS, WhatsApp Audio, etc.)",
         display_order: 1,
       },
     ],
   },
   {
     id: "link_and_audio",
-    label: "🌟 Link + MP3 Audio",
-    hint: "Both a video link (Drive/YouTube) and audio MP3 are accepted",
+    label: "🌟 Link + Audio Track",
+    hint: "Both a video link (Drive/YouTube) and any music/audio file are accepted",
     fields: [
       {
         name: "Performance Link",
@@ -540,12 +543,12 @@ const SUBMISSION_PRESETS = [
       },
       {
         name: "Backing Audio Track",
-        label: "MP3 Audio Track (Optional)",
+        label: "Audio / Music Track (Optional)",
         type: "AUDIO",
         required: false,
-        allowed_formats: ["mp3"],
-        max_size_mb: 20.0,
-        description: "Upload MP3 backing or vocal soundtrack",
+        allowed_formats: ALL_AUDIO_FORMATS,
+        max_size_mb: 25.0,
+        description: "Upload any backing or vocal soundtrack (MP3, WAV, M4A, WhatsApp Audio, etc.)",
         display_order: 2,
       },
     ],
@@ -716,7 +719,7 @@ function SubmissionFieldsBuilder({
                   >
                     <option value="URL">🔗 Drive / YouTube Link</option>
                     <option value="VIDEO">🔴 YouTube Link Only</option>
-                    <option value="AUDIO">🎵 MP3 Audio Upload</option>
+                    <option value="AUDIO">🎵 Audio / Music Upload</option>
                     <option value="DOCUMENT">📁 Document / PDF Upload</option>
                     <option value="IMAGE">🖼️ Photo / Image Upload</option>
                   </select>
@@ -1045,13 +1048,13 @@ export default function CompetitionsPage() {
                 required: f.required !== false,
                 allowed_formats:
                   fieldType === "AUDIO"
-                    ? ["mp3"]
+                    ? ALL_AUDIO_FORMATS
                     : fieldType === "VIDEO"
                     ? ["youtube"]
                     : fieldType === "URL"
                     ? ["youtube", "drive", "url"]
                     : ["pdf", "docx", "png", "jpg", "zip"],
-                max_size_mb: fieldType === "AUDIO" ? 20.0 : fieldType === "DOCUMENT" || fieldType === "IMAGE" ? 25.0 : null,
+                max_size_mb: fieldType === "AUDIO" ? 25.0 : fieldType === "DOCUMENT" || fieldType === "IMAGE" ? 25.0 : null,
                 display_order: idx + 1,
               };
             });
@@ -1949,7 +1952,7 @@ function isAudioMediaUrl(url: string, label = ""): boolean {
   const lu = url.toLowerCase();
   if (lu.includes("youtube.com") || lu.includes("youtu.be")) return false;
   return (
-    /\.(mp3|wav|aac|ogg|m4a|flac|opus)(\?|$)/i.test(lu) ||
+    /\.(mp3|wav|wave|aac|ogg|oga|m4a|flac|opus|amr|awb|wma|aiff|aif|caf|weba|3gp|mka)(\?|$)/i.test(lu) ||
     lu.includes("/audio/") ||
     /(audio|song|track|music|sound|vocal|bgm)/i.test(label)
   );
@@ -2046,10 +2049,19 @@ function InlineMediaPlayer({ item, compact = false }: { item: any; compact?: boo
               </div>
               <audio
                 controls
+                playsInline
                 preload={compact ? "none" : "metadata"}
                 src={m.url}
                 className={cn("h-7 max-w-full", compact ? "w-full" : "w-full sm:w-72")}
               />
+              <a
+                href={m.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[10px] font-mono text-emerald-300/80 hover:text-emerald-200 underline w-fit"
+              >
+                Open / Download Audio
+              </a>
             </div>
           );
         }
