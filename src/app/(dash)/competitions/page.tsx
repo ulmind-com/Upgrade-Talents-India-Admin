@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, type ReactNode } from "react";
+import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import {
   Gavel, Lock, Unlock, Sliders, Scale, Trophy, Send, RefreshCw, Eye, EyeOff, UserPlus, UserMinus,
   Users, FileText, ExternalLink, CheckCircle2, Video, Search, Phone, Mail,
@@ -2098,6 +2098,140 @@ function InlineMediaPlayer({ item, compact = false }: { item: any; compact?: boo
   );
 }
 
+const ADMIN_AUDIO_EXT_RE = /\.(mp3|wav|m4a|aac|ogg|opus|flac|wma|amr|webm|3gp|caf|aiff|m4b|mp4)$/i;
+
+function ParticipantMusicDropzone({
+  compId,
+  participant,
+  compact = false,
+  onUploaded,
+}: {
+  compId: string;
+  participant: any;
+  compact?: boolean;
+  onUploaded: (res: any) => void;
+}) {
+  const { push } = useToast();
+  const [dragging, setDragging] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const regId = participant?._id || participant?.registration_id;
+  const hasExistingAudio = extractStageMediaList(participant).some((m) => m.isAudio);
+  const pName = participant?.user_name || participant?.user_email || "Participant";
+
+  const handleUploadFile = async (file: File | null | undefined) => {
+    if (!file || !compId || !regId) return;
+    const isLikelyAudio =
+      file.type.startsWith("audio/") ||
+      file.type === "application/ogg" ||
+      ADMIN_AUDIO_EXT_RE.test(file.name);
+    if (!isLikelyAudio) {
+      push("error", "Please drop a valid audio/music file (MP3, WAV, M4A, OGG, OPUS, AAC, WhatsApp Audio, etc.).");
+      return;
+    }
+    setUploading(true);
+    try {
+      const res = await competitionsApi.uploadParticipantMusic(compId, String(regId), file);
+      push(
+        "success",
+        hasExistingAudio
+          ? `Replaced music for ${pName} cleanly.`
+          : `Uploaded music for ${pName} cleanly.`
+      );
+      onUploaded(res);
+    } catch (err: any) {
+      push("error", err?.message || "Failed to upload participant music.");
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
+
+  return (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!uploading) setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragging(false);
+        if (uploading) return;
+        const dropped = e.dataTransfer?.files?.[0];
+        handleUploadFile(dropped);
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!uploading) inputRef.current?.click();
+      }}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if ((e.key === "Enter" || e.key === " ") && !uploading) {
+          e.preventDefault();
+          inputRef.current?.click();
+        }
+      }}
+      title="Drag & drop any music or WhatsApp audio file here, or click to select"
+      className={cn(
+        "cursor-pointer select-none rounded-lg border border-dashed transition-all text-center",
+        compact ? "px-2 py-1.5" : "px-3.5 py-3",
+        dragging
+          ? "border-emerald-400 bg-emerald-500/20 text-emerald-100 scale-[1.01] shadow-sm shadow-emerald-500/20"
+          : hasExistingAudio
+          ? "border-amber-500/35 bg-amber-500/5 text-amber-200/90 hover:border-amber-400 hover:bg-amber-500/15"
+          : "border-sky-500/40 bg-sky-500/10 text-sky-200 hover:border-sky-400 hover:bg-sky-500/20",
+        uploading && "pointer-events-none opacity-75"
+      )}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.wma,.amr,.3gp,.caf,.aiff"
+        className="hidden"
+        disabled={uploading}
+        onChange={(e) => handleUploadFile(e.target.files?.[0])}
+      />
+      <div className="flex items-center justify-center gap-1.5">
+        {uploading ? (
+          <>
+            <Loader2 className="size-3 animate-spin text-emerald-300 shrink-0" />
+            <span className="text-[10.5px] font-bold truncate">Uploading &amp; Converting…</span>
+          </>
+        ) : (
+          <>
+            <Upload className="size-3 shrink-0" />
+            <span className="text-[10.5px] font-bold truncate">
+              {dragging
+                ? "Drop Music File Here"
+                : hasExistingAudio
+                ? compact
+                  ? "Drop / Replace Music"
+                  : "Drag & Drop New Music or Click to Replace"
+                : compact
+                ? "Drop / Upload Music"
+                : "Drag & Drop Participant Music or Click to Upload"}
+            </span>
+          </>
+        )}
+      </div>
+      {!compact && (
+        <p className="mt-1 text-[10px] text-[var(--fg-muted)]">
+          Supports MP3, WAV, M4A, AAC, OGG, OPUS &amp; WhatsApp audio (auto-converts to MP3 for Stage/Judges)
+        </p>
+      )}
+    </div>
+  );
+}
+
 function CompetitionStagePanel({ compId, compTitle }: { compId: string; compTitle?: string }) {
   const { push } = useToast();
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -3324,21 +3458,46 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
   {
     key: "submission",
     header: "Audio / Submitted Media",
-    width: "225px",
+    width: "250px",
     render: (r: any) => {
       const sub = r.submission;
       const mediaList = extractStageMediaList(r);
-      if (!sub && mediaList.length === 0) {
-        return <span className="text-[11px] text-[var(--fg-subtle)] whitespace-nowrap">Awaiting files</span>;
-      }
       return (
-        <div className="flex flex-col gap-1 min-w-[200px] max-w-[235px]">
+        <div className="flex flex-col gap-1.5 min-w-[205px] max-w-[245px]">
           {sub && (
             <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-green-400 whitespace-nowrap">
               <CheckCircle2 className="size-3" /> {sub.status || "Submitted"}
             </span>
           )}
-          <InlineMediaPlayer item={r} compact />
+          {mediaList.length > 0 && <InlineMediaPlayer item={r} compact />}
+          <ParticipantMusicDropzone
+            compId={compId}
+            participant={r}
+            compact
+            onUploaded={(res) => {
+              const rId = r._id || r.registration_id;
+              if (selectedParticipant && (selectedParticipant._id === rId || selectedParticipant.registration_id === rId)) {
+                setSelectedParticipant((prev: any) =>
+                  prev
+                    ? {
+                        ...prev,
+                        audio_url: res?.audio_url,
+                        submission_url: res?.submission_url,
+                        submission: {
+                          ...(prev.submission || {}),
+                          submission_id: res?.submission_id,
+                          audio_url: res?.audio_url,
+                          submission_url: res?.submission_url,
+                          files: res?.files,
+                          status: prev.submission?.status || "SUBMITTED",
+                        },
+                      }
+                    : null
+                );
+              }
+              reload();
+            }}
+          />
         </div>
       );
     },
@@ -4351,6 +4510,40 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
                 </div>
               </div>
             )}
+
+            {/* Super Admin Music Upload / Replacement Dropzone */}
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] flex items-center gap-1.5">
+                  <Music className="size-3.5 text-emerald-400" /> Participant Music Track (Admin Upload / Replace)
+                </h4>
+              </div>
+              <InlineMediaPlayer item={selectedParticipant} />
+              <ParticipantMusicDropzone
+                compId={compId}
+                participant={selectedParticipant}
+                onUploaded={(res) => {
+                  setSelectedParticipant((prev: any) =>
+                    prev
+                      ? {
+                          ...prev,
+                          audio_url: res?.audio_url,
+                          submission_url: res?.submission_url,
+                          submission: {
+                            ...(prev.submission || {}),
+                            submission_id: res?.submission_id,
+                            audio_url: res?.audio_url,
+                            submission_url: res?.submission_url,
+                            files: res?.files,
+                            status: prev.submission?.status || "SUBMITTED",
+                          },
+                        }
+                      : null
+                  );
+                  reload();
+                }}
+              />
+            </div>
 
             {/* Registration Details Grid */}
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col gap-3">

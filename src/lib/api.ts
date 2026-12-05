@@ -353,6 +353,11 @@ export const competitionsApi = {
     api<any>(`${comp}/${compId}/participants/${regId}/confirm-cash`, { method: "PATCH" }),
   confirmParticipantPayment: (compId: string, regId: string) =>
     api<any>(`${comp}/${compId}/participants/${regId}/confirm-payment`, { method: "PATCH" }),
+  uploadParticipantMusic: (compId: string, regId: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return api<any>(`${comp}/${compId}/participants/${regId}/upload-music`, { method: "POST", form: fd });
+  },
   togglePublicScores: (compId: string, enabled?: boolean) =>
     api<any>(`${comp}/${compId}/toggle-public-scores`, {
       method: "PATCH",
