@@ -2179,7 +2179,7 @@ function InlineMediaPlayer({ item, compact = false }: { item: any; compact?: boo
   );
 }
 
-const ADMIN_AUDIO_EXT_RE = /\.(mp3|wav|wave|m4a|m4b|m4r|aac|ogg|oga|opus|flac|wma|amr|awb|webm|weba|mka|3gp|3gpp|caf|aiff|aif|mpga|mp2|mid|midi|mp4)$/i;
+const ADMIN_AUDIO_EXT_RE = /\.(mp3|wav|wave|m4a|m4b|m4r|aac|ogg|oga|opus|flac|wma|amr|awb|webm|weba|mka|3gp|3gpp|3g2|caf|aiff|aif|mpga|mp2|mid|midi|mp4|mpeg|mpg|mpe|mpv|m2v|mov|avi|mkv|wmv|flv|m4v|ts|mts|m2ts|vob|ogv)$/i;
 
 function ParticipantMusicDropzone({
   compId,
@@ -2206,10 +2206,11 @@ function ParticipantMusicDropzone({
     const baseMime = (file.type || "").split(";")[0].trim().toLowerCase();
     const isLikelyAudio =
       baseMime.startsWith("audio/") ||
+      baseMime.startsWith("video/") ||
       baseMime === "application/ogg" ||
       ADMIN_AUDIO_EXT_RE.test(file.name);
     if (!isLikelyAudio) {
-      push("error", "Please drop a valid audio/music file (MP3, WAV, M4A, OGG, OPUS, AAC, WhatsApp Audio, etc.).");
+      push("error", "Please drop an audio or video file (MP3, WAV, M4A, OGG, OPUS, MPEG, MP4, MOV, etc.). It will auto-convert to MP3.");
       return;
     }
     setUploading(true);
@@ -2306,7 +2307,7 @@ function ParticipantMusicDropzone({
       </div>
       {!compact && (
         <p className="mt-1 text-[10px] text-[var(--fg-muted)]">
-          Supports MP3, WAV, M4A, AAC, OGG, OPUS &amp; WhatsApp audio (auto-converts to MP3 for Stage/Judges)
+          Supports MP3, WAV, M4A, WhatsApp audio &amp; video files (MPEG, MP4, MOV — auto-converts to MP3 for Stage/Judges)
         </p>
       )}
     </div>
