@@ -585,7 +585,7 @@ const SUBMISSION_PRESETS = [
       },
       {
         name: "Audition Audio File",
-        label: "MP3 Audio Track",
+        label: "Audio / Music Track",
         type: "AUDIO",
         required: false,
         display_order: 2,
@@ -2179,7 +2179,7 @@ function InlineMediaPlayer({ item, compact = false }: { item: any; compact?: boo
   );
 }
 
-const ADMIN_AUDIO_EXT_RE = /\.(mp3|wav|m4a|aac|ogg|opus|flac|wma|amr|webm|3gp|caf|aiff|m4b|mp4)$/i;
+const ADMIN_AUDIO_EXT_RE = /\.(mp3|wav|wave|m4a|m4b|m4r|aac|ogg|oga|opus|flac|wma|amr|awb|webm|weba|mka|3gp|3gpp|caf|aiff|aif|mpga|mp2|mid|midi|mp4)$/i;
 
 function ParticipantMusicDropzone({
   compId,
@@ -2203,9 +2203,10 @@ function ParticipantMusicDropzone({
 
   const handleUploadFile = async (file: File | null | undefined) => {
     if (!file || !compId || !regId) return;
+    const baseMime = (file.type || "").split(";")[0].trim().toLowerCase();
     const isLikelyAudio =
-      file.type.startsWith("audio/") ||
-      file.type === "application/ogg" ||
+      baseMime.startsWith("audio/") ||
+      baseMime === "application/ogg" ||
       ADMIN_AUDIO_EXT_RE.test(file.name);
     if (!isLikelyAudio) {
       push("error", "Please drop a valid audio/music file (MP3, WAV, M4A, OGG, OPUS, AAC, WhatsApp Audio, etc.).");
@@ -2276,7 +2277,6 @@ function ParticipantMusicDropzone({
       <input
         ref={inputRef}
         type="file"
-        accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.wma,.amr,.3gp,.caf,.aiff"
         className="hidden"
         disabled={uploading}
         onChange={(e) => handleUploadFile(e.target.files?.[0])}
