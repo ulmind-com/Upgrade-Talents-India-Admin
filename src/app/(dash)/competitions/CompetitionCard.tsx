@@ -1,12 +1,12 @@
 "use client";
 
-import { Users, Radio, Trophy, Layers, Gavel, Share2, Pencil, Trash2 } from "lucide-react";
+import { Users, Radio, Trophy, Layers, Gavel, Share2, Pencil, Trash2, UserCheck } from "lucide-react";
 import { Button, StatusBadge } from "@/components/Kit";
 import { formatDate } from "@/lib/utils";
 
 type CompetitionCardProps = {
   row: any;
-  onOpen: (tab: "participants" | "workflow" | "stage" | "rounds" | "results") => void;
+  onOpen: (tab: "participants" | "workflow" | "judges" | "stage" | "rounds" | "results") => void;
   onShare: () => void;
   onTogglePublish: () => void;
   onEdit: () => void;
@@ -156,6 +156,15 @@ export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onEdit,
           title="Judging and session controls"
         >
           <Gavel className="size-3.5" aria-hidden /> Judging
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => onOpen("judges")}
+          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 hover:text-emerald-900 dark:hover:text-white text-[11px] font-semibold"
+          title="View and assign judges to this competition"
+        >
+          <UserCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden /> Judges
         </Button>
         <Button
           size="sm"

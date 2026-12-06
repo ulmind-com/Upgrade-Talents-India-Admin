@@ -30,7 +30,7 @@ export default function JudgesPage() {
         singular: "Judge",
         subtitle: "Judges score contestants from a private panel — they never use the public site.",
         emptyBody: "Add a judge and send them an invitation to get access.",
-        load: () => judgesApi.list({ limit: 200 }),
+        load: () => judgesApi.list({ limit: 500 }),
         create: (b) => judgesApi.create(b),
         update: (id, b) => judgesApi.update(id, b),
         remove: (id) => judgesApi.remove(id),
@@ -151,29 +151,17 @@ function AssignModal({
 
   const { data, loading, reload } = useResource(async () => {
     if (!email) return null;
-    const comps = toRows(await safe(competitionsApi.list({ limit: 100 }), []));
-    
-    // 1. Direct backend assignments lookup
-    const directAssignments = await safe(judgesApi.assignments(email), []);
+    const [compsRaw, directAssignments] = await Promise.all([
+      safe(competitionsApi.list({ limit: 100 }), []),
+      safe(judgesApi.assignments(email), []),
+    ]);
+    const comps = toRows(compsRaw);
     const initialFromRow = Array.isArray(judge?.assigned_competitions) ? judge.assigned_competitions : [];
     const assigned = new Set<string>(
-      [...(initialFromRow || []), ...(directAssignments || [])].map((id: any) => String(id))
+      [...(initialFromRow || []), ...(Array.isArray(directAssignments) ? directAssignments : [])]
+        .map((id: any) => String(id).trim())
+        .filter(Boolean)
     );
-
-    // 2. Comprehensive check across competition progress
-    if (comps.length > 0) {
-      const progress = await Promise.all(
-        comps.map((c: any) => safe(competitionsApi.judgingProgress(rowId(c)), null))
-      );
-      comps.forEach((c: any, i: number) => {
-        const details: any[] = progress[i]?.judges || progress[i]?.judge_details || [];
-        if (details.some((d: any) => String(d?.judge_email || "").trim().toLowerCase() === email)) {
-          assigned.add(rowId(c));
-          if (c._id) assigned.add(String(c._id));
-          if (c.id) assigned.add(String(c.id));
-        }
-      });
-    }
 
     return { comps, assigned };
   }, [email]);

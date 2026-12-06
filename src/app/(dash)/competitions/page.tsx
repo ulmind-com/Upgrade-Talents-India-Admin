@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
+import Link from "next/link";
 import {
   Gavel, Lock, Unlock, Sliders, Scale, Trophy, Send, RefreshCw, Eye, EyeOff, UserPlus, UserMinus,
   Users, FileText, ExternalLink, CheckCircle2, Video, Search, Phone, Mail,
@@ -758,7 +759,7 @@ export default function CompetitionsPage() {
   const { push } = useToast();
   const { confirm, dialog } = useConfirm();
   const [detail, setDetail] = useState<any | null>(null);
-  const [modalTab, setModalTab] = useState<"participants" | "workflow" | "stage" | "rounds" | "results">("participants");
+  const [modalTab, setModalTab] = useState<"participants" | "workflow" | "judges" | "stage" | "rounds" | "results">("participants");
   const [shareComp, setShareComp] = useState<any | null>(null);
 
   const run = async (label: string, fn: () => Promise<any>, reload: () => void, needsConfirm?: string) => {
@@ -1219,31 +1220,47 @@ function CompetitionControls({
   comp: any | null;
   onClose: () => void;
   onAction: (label: string, fn: () => Promise<any>, reload: () => void, confirmText?: string) => void;
-  initialTab?: "participants" | "workflow" | "stage" | "rounds" | "results";
+  initialTab?: "participants" | "workflow" | "judges" | "stage" | "rounds" | "results";
 }) {
   const id = comp ? rowId(comp) : "";
-  const [activeTab, setActiveTab] = useState<"participants" | "workflow" | "stage" | "rounds" | "results">(initialTab);
+  const [activeTab, setActiveTab] = useState<"participants" | "workflow" | "judges" | "stage" | "rounds" | "results">(initialTab);
 
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
   }, [initialTab]);
 
   const { data, loading, reload } = useResource(
-    async () => (!id ? null : {
-      overview: await safe(competitionsApi.overview(id), null),
-      progress: await safe(competitionsApi.judgingProgress(id), null),
-      judges: await safe(judgesApi.list({ limit: 200 }), []),
-    }),
+    async () => {
+      if (!id) return null;
+      let judges: any[] = [];
+      let judgesError: string | null = null;
+      const [overview, progress, judgesRes] = await Promise.all([
+        safe(competitionsApi.overview(id), null),
+        safe(competitionsApi.judgingProgress(id), null),
+        judgesApi.list({ limit: 500 }).then(
+          (res) => ({ ok: true as const, rows: toRows(res) }),
+          (err: any) => ({ ok: false as const, error: err?.message || "Failed to load judges list." })
+        ),
+      ]);
+      if (judgesRes.ok) {
+        judges = judgesRes.rows;
+      } else {
+        judgesError = judgesRes.error;
+      }
+      return { overview, progress, judges, judgesError };
+    },
     [id]
   );
 
-  // Real-time synchronization for competition overview and progress
+  // Real-time synchronization for competition overview, progress, and judge assignments
   useRealtimeSubscription(
-    id ? [`competition:${id}`, "admin:competitions", "global"] : ["admin:competitions", "global"],
+    id
+      ? [`competition:${id}`, "admin:competitions", "admin:judges", "global"]
+      : ["admin:competitions", "admin:judges", "global"],
     (evt) => {
-      const data = evt.data || {};
-      const targetCid = String(data.competition_id || evt.channel?.replace("competition:", "") || "");
-      if (id && targetCid && targetCid !== String(id)) {
+      const evtData = evt.data || {};
+      const targetCid = String(evtData.competition_id || evt.channel?.replace("competition:", "") || "");
+      if (id && targetCid && !evt.channel?.startsWith("admin:") && targetCid !== String(id)) {
         return;
       }
       reload();
@@ -1421,6 +1438,8 @@ function CompetitionControls({
           ? "Official certified results, category-wise winners podium, and live judges score breakdown"
           : activeTab === "participants"
           ? "Registered participants, verified payments, and submitted media"
+          : activeTab === "judges"
+          ? "Assign and manage judges who can score this competition"
           : "Judging session, voting and ranking controls"
       }
       size="3xl"
@@ -1482,6 +1501,22 @@ function CompetitionControls({
         >
           <Gavel className="size-3.5" /> Judging & Session Controls
         </button>
+        <button
+          onClick={() => setActiveTab("judges")}
+          aria-pressed={activeTab === "judges"}
+          className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+            activeTab === "judges"
+              ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30 font-bold"
+              : "border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+          }`}
+        >
+          <UserCheck className="size-3.5 text-emerald-400" /> Assign Judges
+          {Array.isArray(data?.progress?.judge_details) && data.progress.judge_details.length > 0 && (
+            <span className="ml-0.5 rounded-full bg-black/30 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
+              {data.progress.judge_details.length}
+            </span>
+          )}
+        </button>
       </div>
 
       {activeTab === "stage" ? (
@@ -1494,6 +1529,14 @@ function CompetitionControls({
         <CompetitionParticipantsPanel compId={id} compTitle={comp?.title || comp?.name} />
       ) : loading ? (
         <Loading rows={4} />
+      ) : activeTab === "judges" ? (
+        <JudgesPanel
+          compId={id}
+          judges={data?.judges || []}
+          judgesError={data?.judgesError}
+          progress={data?.progress}
+          reload={reload}
+        />
       ) : (
         <div className="flex flex-col gap-6">
           <KeyValues
@@ -1762,6 +1805,7 @@ function CompetitionControls({
           <JudgesPanel
             compId={id}
             judges={data?.judges || []}
+            judgesError={data?.judgesError}
             progress={data?.progress}
             reload={reload}
           />
@@ -1773,10 +1817,11 @@ function CompetitionControls({
 }
 
 function JudgesPanel({
-  compId, judges, progress, reload,
+  compId, judges, judgesError, progress, reload,
 }: {
   compId: string;
   judges: any[];
+  judgesError?: string | null;
   progress: any;
   reload: () => void;
 }) {
@@ -1807,12 +1852,13 @@ function JudgesPanel({
     return assignedMap.get(em);
   };
 
-  const filtered = [...judges].filter((j) => {
+  const filtered = [...(Array.isArray(judges) ? judges : [])].filter((j) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
       String(j.full_name || j.name || "").toLowerCase().includes(q) ||
-      String(j.email || "").toLowerCase().includes(q)
+      String(j.email || "").toLowerCase().includes(q) ||
+      String(j.designation || j.expertise || "").toLowerCase().includes(q)
     );
   });
 
@@ -1820,7 +1866,10 @@ function JudgesPanel({
     (a, b) => Number(isAssigned(b)) - Number(isAssigned(a))
   );
 
-  const totalAssigned = judges.filter(isAssigned).length;
+  const totalAssigned = Math.max(
+    assignedMap.size,
+    (Array.isArray(judges) ? judges : []).filter(isAssigned).length
+  );
 
   const toggle = async (email: string, currentlyAssigned: boolean) => {
     const cleanEmail = email.trim().toLowerCase();
@@ -1868,6 +1917,19 @@ function JudgesPanel({
       subtitle="Assigned judges see this competition and its live stage contestants in their scoring portal."
       className="shadow-none"
       bodyClassName="p-0"
+      action={
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="secondary" onClick={reload} title="Refresh judges list">
+            <RefreshCw className="size-3.5" aria-hidden /> Refresh
+          </Button>
+          <Link
+            href="/judges"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-2.5 py-1.5 text-[11.5px] font-semibold text-[var(--fg)] hover:border-[var(--brand)] transition-colors"
+          >
+            Manage Judges
+          </Link>
+        </div>
+      }
     >
       <div className="border-b border-[var(--border)] p-3 flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1">
@@ -1893,10 +1955,29 @@ function JudgesPanel({
           </Button>
         </form>
       </div>
-      {rows.length === 0 ? (
-        <p className="px-4 py-6 text-center text-[13px] text-[var(--fg-muted)]">
-          {search ? "No judges match your search." : "No judges yet — add them from the Judges page first."}
-        </p>
+      {judgesError ? (
+        <div className="flex flex-col items-center gap-2.5 px-4 py-6 text-center">
+          <p className="text-[13px] font-medium text-rose-400">
+            Could not load judges: {judgesError}
+          </p>
+          <Button size="sm" variant="secondary" onClick={reload}>
+            <RefreshCw className="size-3.5" aria-hidden /> Retry
+          </Button>
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="flex flex-col items-center gap-2.5 px-4 py-6 text-center">
+          <p className="text-[13px] text-[var(--fg-muted)]">
+            {search ? "No judges match your search." : "No judges found — create a judge from the Judges page first."}
+          </p>
+          {!search && (
+            <Link
+              href="/judges"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 py-1.5 text-xs font-semibold text-[var(--on-brand)] hover:opacity-90"
+            >
+              <UserPlus className="size-3.5" /> Go to Judges Page
+            </Link>
+          )}
+        </div>
       ) : (
         <ul className="divide-y divide-[var(--border)] max-h-80 overflow-y-auto">
           {rows.map((j) => {
@@ -1904,7 +1985,7 @@ function JudgesPanel({
             const stat = getStat(j);
             const cleanEm = String(j.email || "").trim().toLowerCase();
             return (
-              <li key={cleanEm} className="flex items-center gap-3 px-4 py-3">
+              <li key={cleanEm || rowId(j)} className="flex items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-[13.5px] font-semibold text-white">
