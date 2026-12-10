@@ -3,7 +3,7 @@
  * One typed function per backend endpoint — the backend contract is never altered here.
  */
 
-const DEFAULT_PROD_API_BASE = "https://event-management-backend-nijj.onrender.com";
+const DEFAULT_PROD_API_BASE = "https://event-management-backend-s6w2.onrender.com";
 
 export function sanitizePublicEnv(value: string | undefined): string | undefined {
   const trimmed = value?.trim();

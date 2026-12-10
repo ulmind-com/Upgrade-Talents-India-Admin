@@ -6129,7 +6129,7 @@ function ShareCompetitionAdminModal({
   const compId = String(rowId(comp));
   const publicUrl = `https://upgradetalentsindia.in/competitions/${compId}`;
   const registerUrl = `https://upgradetalentsindia.in/competitions/${compId}?action=register#register`;
-  const shareRedirectUrl = `https://event-management-backend-nijj.onrender.com/api/v1/share/competition/${compId}`;
+  const shareRedirectUrl = `https://event-management-backend-s6w2.onrender.com/api/v1/share/competition/${compId}`;
 
   const title = comp.title || comp.name || "Upgrade Talents Competition";
   const category = comp.category || "Talent Competition";

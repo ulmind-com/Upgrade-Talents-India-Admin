@@ -2025,7 +2025,7 @@ function EventShareModal({
 
   const eventId = String(rowId(event));
   const directBookingUrl = `https://upgradetalentsindia.in/events/${eventId}/book`;
-  const shareRedirectUrl = `https://event-management-backend-nijj.onrender.com/api/v1/share/event/${eventId}`;
+  const shareRedirectUrl = `https://event-management-backend-s6w2.onrender.com/api/v1/share/event/${eventId}`;
   const shareText = `🎟️ Join '${event.title}' at ${event.venue || "Upgrade Talents"}! Book your tickets directly: ${directBookingUrl}`;
 
   const copyToClipboard = (text: string, label: string) => {
