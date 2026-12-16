@@ -3183,7 +3183,7 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [selectedParticipant, setSelectedParticipant] = useState<any | null>(null);
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
-  const [resetBusy, setResetBusy] = useState<"leaderboard" | "all" | null>(null);
+  const [resetBusy, setResetBusy] = useState<"leaderboard" | "all" | "music" | null>(null);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const { push } = useToast();
 
@@ -3340,6 +3340,25 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
       reload();
     } catch (err: any) {
       push("error", err?.message || "Failed to reset competition data.");
+    } finally {
+      setResetBusy(null);
+    }
+  };
+
+  const handleDeleteAllMusic = async () => {
+    const ok = await confirm(
+      "Delete All Uploaded Music",
+      "Delete all uploaded music/audio tracks for every participant in this competition? All participant profiles, registrations, attendance, payments, votes, scores, and non-audio links will remain intact."
+    );
+    if (!ok) return;
+    setResetBusy("music");
+    try {
+      const res = await competitionsApi.deleteAllMusic(compId);
+      push("success", res?.message || "All competition music deleted successfully.");
+      setSelectedParticipant(null);
+      reload();
+    } catch (err: any) {
+      push("error", err?.message || "Failed to delete competition music.");
     } finally {
       setResetBusy(null);
     }
@@ -4106,12 +4125,23 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
       {/* ── Cleanup & Reset Controls Bar ── */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-rose-500/25 bg-rose-500/[0.06] px-3.5 py-2.5">
         <div className="min-w-0">
-          <p className="text-[11.5px] font-bold text-rose-200">Clean Test Entries &amp; Reset Leaderboard</p>
+          <p className="text-[11.5px] font-bold text-rose-200">Clean Test Entries, Music &amp; Reset Leaderboard</p>
           <p className="text-[10.5px] text-[var(--fg-muted)]">
-            Delete individual participants below, clear only votes/scores, or reset all registrations &amp; leaderboard back to 0.
+            Delete all uploaded music tracks while keeping users intact, clear only votes/scores, or reset all registrations &amp; leaderboard back to 0.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            loading={resetBusy === "music"}
+            disabled={resetBusy !== null}
+            onClick={handleDeleteAllMusic}
+            className="text-[11px]"
+          >
+            <Music className="size-3.5" /> Delete All Music
+          </Button>
           <Button
             type="button"
             variant="secondary"

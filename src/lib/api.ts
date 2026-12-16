@@ -358,6 +358,8 @@ export const competitionsApi = {
     fd.append("file", file);
     return api<any>(`${comp}/${compId}/participants/${regId}/upload-music`, { method: "POST", form: fd });
   },
+  deleteAllMusic: (compId: string) =>
+    api<any>(`${comp}/${compId}/delete-all-music`, { method: "DELETE" }),
   togglePublicScores: (compId: string, enabled?: boolean) =>
     api<any>(`${comp}/${compId}/toggle-public-scores`, {
       method: "PATCH",
