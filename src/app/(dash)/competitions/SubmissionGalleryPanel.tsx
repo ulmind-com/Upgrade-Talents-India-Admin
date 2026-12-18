@@ -26,7 +26,7 @@ import { competitionsApi } from "@/lib/api";
 import { useRealtimeSubscription } from "@/lib/realtime";
 import { cn, formatDate } from "@/lib/utils";
 
-const VIDEO_EXT_RE = /\.(mp4|mov|avi|mkv|webm|m4v|mpeg|mpg|mpe|mpv|m2v|flv|wmv|ts|mts|m2ts|vob|ogv|3gp|3gpp|3g2)(\?|$)/i;
+const VIDEO_EXT_RE = /\.(mp4|mov|avi|mkv|webm|m4v|mpeg|mpg|mpe|mpv|m2v|mpeg4|qt|flv|wmv|ts|mts|m2ts|vob|ogv|ogm|3gp|3gpp|3g2|rmvb|rm|asf|divx|f4v|mxf)(\?|$)/i;
 const TRANSCODE_VIDEO_EXT_RE = /\.(avi|mkv|wmv|flv|vob|3gp|3gpp|3g2|ts|mts|m2ts)(\?|$)/i;
 const AUDIO_EXT_RE = /\.(mp3|wav|wave|aac|ogg|oga|m4a|m4b|m4r|flac|opus|amr|awb|wma|aiff|aif|caf|weba|mka|mpga|mp2|mid|midi)(\?|$)/i;
 const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif|svg)(\?|$)/i;
@@ -80,6 +80,17 @@ function detectSubmissionMedia(sub: any): {
   const allImages = candidates.filter(
     (u) => IMAGE_EXT_RE.test(u) || (u.includes("res.cloudinary.com/") && u.includes("/image/upload/") && !AUDIO_EXT_RE.test(u) && !VIDEO_EXT_RE.test(u))
   );
+
+  const explicitBackendType = String(sub?.media_type || "").toLowerCase();
+  const explicitYtUrl = typeof sub?.youtube_url === "string" && sub.youtube_url.trim() ? sub.youtube_url.trim() : "";
+  if (explicitBackendType === "youtube" && explicitYtUrl) {
+    const yt = getYouTubeEmbed(explicitYtUrl);
+    if (yt) return { kind: "youtube", url: explicitYtUrl, playableUrl: yt, allImages };
+  }
+  if (explicitBackendType === "image" && (sub?.image_url || sub?.artwork_url || sub?.primary_image_url)) {
+    const iUrl = String(sub.image_url || sub.artwork_url || sub.primary_image_url).trim();
+    if (iUrl) return { kind: "image", url: iUrl, playableUrl: iUrl, allImages: allImages.length ? allImages : [iUrl] };
+  }
 
   // Explicit audio or audio extension
   const audioCandidate = (typeof sub?.audio_url === "string" && sub.audio_url.trim()) || candidates.find((u) => AUDIO_EXT_RE.test(u) || u.includes("/audio/"));

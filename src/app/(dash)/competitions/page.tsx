@@ -493,8 +493,8 @@ function CompetitionCategoriesBuilder({
 }
 
 const ALL_AUDIO_FORMATS = ["mp3", "wav", "m4a", "aac", "ogg", "opus", "flac", "amr", "wma", "aiff"];
-const ALL_IMAGE_FORMATS = ["png", "jpg", "jpeg", "webp", "gif", "heic", "avif", "bmp"];
-const ALL_VIDEO_FORMATS = ["mp4", "mov", "avi", "mkv", "webm", "m4v", "mpeg", "mpg", "flv", "wmv", "3gp", "ogv"];
+const ALL_IMAGE_FORMATS = ["png", "jpg", "jpeg", "webp", "gif", "heic", "heif", "avif", "tiff", "tif", "bmp"];
+const ALL_VIDEO_FORMATS = ["mp4", "mov", "avi", "mkv", "webm", "m4v", "mpeg", "mpg", "mpe", "mpv", "m2v", "mpeg4", "qt", "flv", "wmv", "ts", "mts", "m2ts", "vob", "3gp", "3gpp", "3g2", "ogv", "ogm", "rmvb", "rm", "asf", "divx", "f4v", "mxf"];
 
 const isVideoUploadFieldCfg = (f: any): boolean => {
   if (!f) return false;
@@ -538,8 +538,8 @@ const SUBMISSION_PRESETS = [
         type: "VIDEO",
         required: true,
         allowed_formats: ALL_VIDEO_FORMATS,
-        max_size_mb: 150.0,
-        description: "Upload your performance video file (.mp4, .mov, .avi, .mkv, .webm, .m4v)",
+        max_size_mb: 95.0,
+        description: "Upload your performance video file (.mp4, .mov, .avi, .mkv, .webm, .wmv, .flv, etc. up to 95 MB)",
         display_order: 1,
       },
     ],
@@ -555,8 +555,8 @@ const SUBMISSION_PRESETS = [
         type: "VIDEO",
         required: false,
         allowed_formats: ALL_VIDEO_FORMATS,
-        max_size_mb: 150.0,
-        description: "Upload video file (.mp4, .mov, .avi, .mkv, .webm)",
+        max_size_mb: 95.0,
+        description: "Upload video file (.mp4, .mov, .avi, .mkv, .webm, .wmv, .flv, etc. up to 95 MB)",
         display_order: 1,
       },
       {
@@ -803,7 +803,7 @@ function SubmissionFieldsBuilder({
                         updateField(idx, {
                           type: "VIDEO",
                           allowed_formats: ALL_VIDEO_FORMATS,
-                          max_size_mb: 150.0,
+                          max_size_mb: 95.0,
                           name: f.name && f.name.toLowerCase().includes("video") ? f.name : "video_file",
                         });
                       } else if (nextUi === "VIDEO") {
@@ -1109,7 +1109,7 @@ export default function CompetitionsPage() {
               : r.allow_image_upload
               ? [{ name: "artwork_image", label: "Artwork / Image Upload", type: "IMAGE", required: true, allowed_formats: ALL_IMAGE_FORMATS, max_size_mb: 25.0, display_order: 1 }]
               : r.allow_video_upload
-              ? [{ name: "video_file", label: "Video File Upload", type: "VIDEO", required: true, allowed_formats: ALL_VIDEO_FORMATS, max_size_mb: 150.0, display_order: 1 }]
+              ? [{ name: "video_file", label: "Video File Upload", type: "VIDEO", required: true, allowed_formats: ALL_VIDEO_FORMATS, max_size_mb: 95.0, display_order: 1 }]
               : (r.allow_audio_upload && !r.allow_video_link)
               ? [{ name: "Audition Audio Track", label: "MP3 Audio Recording", type: "AUDIO", required: true, display_order: 1 }]
               : [{ name: "Performance Link", label: "YouTube / Drive Video Link", type: "URL", required: true, display_order: 1 }],
@@ -1175,7 +1175,7 @@ export default function CompetitionsPage() {
                     : fieldType === "URL"
                     ? ["youtube", "drive", "url"]
                     : ["pdf", "docx", "png", "jpg", "jpeg", "webp", "zip", ...ALL_VIDEO_FORMATS],
-                max_size_mb: fieldType === "AUDIO" ? 25.0 : isVidUpload ? 150.0 : fieldType === "DOCUMENT" || fieldType === "IMAGE" ? 25.0 : null,
+                max_size_mb: fieldType === "AUDIO" ? 25.0 : isVidUpload ? 95.0 : fieldType === "DOCUMENT" || fieldType === "IMAGE" ? 25.0 : null,
                 display_order: idx + 1,
               };
             });
