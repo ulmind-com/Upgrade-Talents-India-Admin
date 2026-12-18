@@ -9,7 +9,7 @@ import {
   CreditCard, Banknote, CircleDollarSign, Clock, AlertCircle, Copy, Check, Filter, RotateCcw,
   ShieldCheck, ShieldAlert, BadgeCheck, Radio, Mic, SkipForward, Play, Square,
   Link2, Music, FileUp, Sparkles, UserCheck, XCircle, Layers, ArrowRight, Settings, CheckSquare,
-  Share2, MessageCircle, Crown, Medal, MessageSquare, Award, X
+  Share2, MessageCircle, Crown, Medal, MessageSquare, Award, X, Images, Film
 } from "lucide-react";
 import { CrudPage } from "@/components/Crud";
 import { Button, Field, Input, Modal, Panel, StatusBadge, Loading, useResource, useConfirm, DataTable, Select, type Column } from "@/components/Kit";
@@ -18,6 +18,7 @@ import { useToast } from "@/components/Providers";
 import VerifiedBadge from "@/components/VerifiedBadge";
 import { competitionsApi, judgesApi, safe, toRows } from "@/lib/api";
 import { CompetitionCard } from "./CompetitionCard";
+import { SubmissionGalleryPanel, getPlayableCloudinaryVideoUrl } from "./SubmissionGalleryPanel";
 import { UserAvatar } from "./UserAvatar";
 import { RoundStandingCard, ResultStandingCard } from "./StandingCards";
 import { formatDate, formatINR, formatNumber, fromDateTimeInput, rowId, cn } from "@/lib/utils";
@@ -492,8 +493,83 @@ function CompetitionCategoriesBuilder({
 }
 
 const ALL_AUDIO_FORMATS = ["mp3", "wav", "m4a", "aac", "ogg", "opus", "flac", "amr", "wma", "aiff"];
+const ALL_IMAGE_FORMATS = ["png", "jpg", "jpeg", "webp", "gif", "heic", "avif", "bmp"];
+const ALL_VIDEO_FORMATS = ["mp4", "mov", "avi", "mkv", "webm", "m4v", "mpeg", "mpg", "flv", "wmv", "3gp", "ogv"];
+
+const isVideoUploadFieldCfg = (f: any): boolean => {
+  if (!f) return false;
+  const fType = String(f.type || "").toUpperCase();
+  if (fType !== "VIDEO") return false;
+  const fmts = Array.isArray(f.allowed_formats) ? f.allowed_formats.map((x: any) => String(x).toLowerCase()) : [];
+  const fname = String(f.name || "").toLowerCase();
+  return (
+    fmts.some((ext: string) => ["mp4", "mov", "avi", "mkv", "webm", "m4v", "mpeg", "3gp"].includes(ext)) ||
+    fname.includes("video_file") ||
+    fname.includes("upload")
+  );
+};
 
 const SUBMISSION_PRESETS = [
+  {
+    id: "art_image_only",
+    label: "🎨 Art / Drawing Image Upload",
+    hint: "Contestants upload their artwork/drawing image for public gallery viewing & voting",
+    fields: [
+      {
+        name: "artwork_image",
+        label: "Artwork / Image Upload",
+        type: "IMAGE",
+        required: true,
+        allowed_formats: ALL_IMAGE_FORMATS,
+        max_size_mb: 25.0,
+        description: "Upload your drawing or artwork image (PNG, JPG, JPEG, WEBP, GIF)",
+        display_order: 1,
+      },
+    ],
+  },
+  {
+    id: "dance_video_upload",
+    label: "🎬 Direct Video File Upload (Dance/Talent)",
+    hint: "Contestants upload a video file directly (.mp4, .mov, .avi, .mkv, .webm) for audience viewing & voting",
+    fields: [
+      {
+        name: "video_file",
+        label: "Video File Upload",
+        type: "VIDEO",
+        required: true,
+        allowed_formats: ALL_VIDEO_FORMATS,
+        max_size_mb: 150.0,
+        description: "Upload your performance video file (.mp4, .mov, .avi, .mkv, .webm, .m4v)",
+        display_order: 1,
+      },
+    ],
+  },
+  {
+    id: "video_or_link",
+    label: "🎥 Video File + YouTube Link",
+    hint: "Contestants can either upload a direct video file or submit a YouTube link",
+    fields: [
+      {
+        name: "video_file",
+        label: "Direct Video File Upload",
+        type: "VIDEO",
+        required: false,
+        allowed_formats: ALL_VIDEO_FORMATS,
+        max_size_mb: 150.0,
+        description: "Upload video file (.mp4, .mov, .avi, .mkv, .webm)",
+        display_order: 1,
+      },
+      {
+        name: "video_link",
+        label: "YouTube Video Link (Alternative)",
+        type: "URL",
+        required: false,
+        allowed_formats: ["youtube", "drive", "url"],
+        description: "Or submit a YouTube performance link",
+        display_order: 2,
+      },
+    ],
+  },
 
   {
     id: "link_only",
@@ -682,6 +758,8 @@ function SubmissionFieldsBuilder({
         <div className="flex flex-col gap-2">
           {fields.map((f, idx) => {
             const fType = String(f.type || "URL").toUpperCase();
+            const isVidUpload = isVideoUploadFieldCfg(f);
+            const uiType = isVidUpload ? "VIDEO_UPLOAD" : fType;
             return (
               <div
                 key={idx}
@@ -691,11 +769,15 @@ function SubmissionFieldsBuilder({
                   <span className="grid size-5 place-items-center rounded bg-[var(--surface-2)] text-[10px] font-bold text-[var(--fg-subtle)]">
                     #{idx + 1}
                   </span>
-                  {fType === "URL" ? (
+                  {uiType === "URL" ? (
                     <Link2 className="size-3.5 text-sky-400" />
-                  ) : fType === "VIDEO" ? (
+                  ) : uiType === "VIDEO_UPLOAD" ? (
+                    <Film className="size-3.5 text-rose-400" />
+                  ) : uiType === "VIDEO" ? (
                     <Video className="size-3.5 text-rose-400" />
-                  ) : fType === "AUDIO" ? (
+                  ) : uiType === "IMAGE" ? (
+                    <ImageIcon className="size-3.5 text-pink-400" />
+                  ) : uiType === "AUDIO" ? (
                     <Music className="size-3.5 text-violet-400" />
                   ) : (
                     <FileUp className="size-3.5 text-amber-400" />
@@ -707,22 +789,47 @@ function SubmissionFieldsBuilder({
                     type="text"
                     value={f.label || f.name || ""}
                     onChange={(e) => updateField(idx, { label: e.target.value, name: e.target.value })}
-                    placeholder="Field Label (e.g. YouTube / Drive Video Link)"
+                    placeholder="Field Label (e.g. Artwork Image Upload or Performance Video)"
                     className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-semibold text-[var(--fg)] focus:border-[var(--brand)] focus:outline-none"
                   />
                 </div>
 
-                <div className="w-full sm:w-44 shrink-0">
+                <div className="w-full sm:w-52 shrink-0">
                   <select
-                    value={fType}
-                    onChange={(e) => updateField(idx, { type: e.target.value })}
+                    value={uiType}
+                    onChange={(e) => {
+                      const nextUi = e.target.value;
+                      if (nextUi === "VIDEO_UPLOAD") {
+                        updateField(idx, {
+                          type: "VIDEO",
+                          allowed_formats: ALL_VIDEO_FORMATS,
+                          max_size_mb: 150.0,
+                          name: f.name && f.name.toLowerCase().includes("video") ? f.name : "video_file",
+                        });
+                      } else if (nextUi === "VIDEO") {
+                        updateField(idx, {
+                          type: "VIDEO",
+                          allowed_formats: ["youtube"],
+                          max_size_mb: null,
+                        });
+                      } else if (nextUi === "IMAGE") {
+                        updateField(idx, {
+                          type: "IMAGE",
+                          allowed_formats: ALL_IMAGE_FORMATS,
+                          max_size_mb: 25.0,
+                        });
+                      } else {
+                        updateField(idx, { type: nextUi, allowed_formats: undefined });
+                      }
+                    }}
                     className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs font-medium text-[var(--fg)] focus:border-[var(--brand)] focus:outline-none"
                   >
+                    <option value="IMAGE">🎨 Photo / Artwork Upload</option>
+                    <option value="VIDEO_UPLOAD">🎬 Direct Video File Upload</option>
                     <option value="URL">🔗 Drive / YouTube Link</option>
                     <option value="VIDEO">🔴 YouTube Link Only</option>
                     <option value="AUDIO">🎵 Audio / Music Upload</option>
                     <option value="DOCUMENT">📁 Document / PDF Upload</option>
-                    <option value="IMAGE">🖼️ Photo / Image Upload</option>
                   </select>
                 </div>
 
@@ -759,7 +866,7 @@ export default function CompetitionsPage() {
   const { push } = useToast();
   const { confirm, dialog } = useConfirm();
   const [detail, setDetail] = useState<any | null>(null);
-  const [modalTab, setModalTab] = useState<"participants" | "workflow" | "judges" | "stage" | "rounds" | "results">("participants");
+  const [modalTab, setModalTab] = useState<"participants" | "gallery" | "workflow" | "judges" | "stage" | "rounds" | "results">("participants");
   const [shareComp, setShareComp] = useState<any | null>(null);
 
   const run = async (label: string, fn: () => Promise<any>, reload: () => void, needsConfirm?: string) => {
@@ -823,11 +930,15 @@ export default function CompetitionsPage() {
             { key: "formats", header: "Formats", render: (r: any) => {
               const fmts = r.submission_formats || [];
               const fields = r.dynamic_submission_fields || [];
-              const hasL = fmts.includes("VIDEO_LINK") || fields.some((f: any) => f.type === "URL" || f.type === "VIDEO" || /link|url|drive|youtube/i.test(f.name));
-              const hasA = fmts.includes("AUDIO") || fields.some((f: any) => f.type === "AUDIO" || /audio|mp3/i.test(f.name));
-              const hasF = fmts.includes("FILE") || fields.some((f: any) => f.type === "DOCUMENT" || f.type === "IMAGE" || /file|document|photo/i.test(f.name));
+              const hasImg = fmts.includes("IMAGE") || !!r.allow_image_upload || fields.some((f: any) => f.type === "IMAGE");
+              const hasVidUp = fmts.includes("VIDEO_UPLOAD") || !!r.allow_video_upload || fields.some(isVideoUploadFieldCfg);
+              const hasL = fmts.includes("VIDEO_LINK") || !!r.allow_video_link || fields.some((f: any) => f.type === "URL" || (f.type === "VIDEO" && !isVideoUploadFieldCfg(f)) || /link|url|drive|youtube/i.test(f.name));
+              const hasA = fmts.includes("AUDIO") || !!r.allow_audio_upload || fields.some((f: any) => f.type === "AUDIO" || /audio|mp3/i.test(f.name));
+              const hasF = (fmts.includes("FILE") || !!r.allow_file_upload || fields.some((f: any) => f.type === "DOCUMENT" || /file|document/i.test(f.name))) && !hasImg;
               return (
                 <div className="flex flex-wrap items-center gap-1">
+                  {hasImg && <span className="rounded bg-pink-500/15 px-1.5 py-0.5 text-[10.5px] font-medium text-pink-400">Art/Img</span>}
+                  {hasVidUp && <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10.5px] font-medium text-rose-400">Video</span>}
                   {hasL && <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10.5px] font-medium text-sky-400">Link</span>}
                   {hasA && <span className="rounded bg-violet-500/10 px-1.5 py-0.5 text-[10.5px] font-medium text-violet-400">MP3</span>}
                   {hasF && <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-400">File</span>}
@@ -995,6 +1106,10 @@ export default function CompetitionsPage() {
             score_visible_for_public: !!(r.score_visible_for_public || r.results_published),
             dynamic_submission_fields: Array.isArray(r.dynamic_submission_fields) && r.dynamic_submission_fields.length
               ? r.dynamic_submission_fields
+              : r.allow_image_upload
+              ? [{ name: "artwork_image", label: "Artwork / Image Upload", type: "IMAGE", required: true, allowed_formats: ALL_IMAGE_FORMATS, max_size_mb: 25.0, display_order: 1 }]
+              : r.allow_video_upload
+              ? [{ name: "video_file", label: "Video File Upload", type: "VIDEO", required: true, allowed_formats: ALL_VIDEO_FORMATS, max_size_mb: 150.0, display_order: 1 }]
               : (r.allow_audio_upload && !r.allow_video_link)
               ? [{ name: "Audition Audio Track", label: "MP3 Audio Recording", type: "AUDIO", required: true, display_order: 1 }]
               : [{ name: "Performance Link", label: "YouTube / Drive Video Link", type: "URL", required: true, display_order: 1 }],
@@ -1041,6 +1156,7 @@ export default function CompetitionsPage() {
             const cleanSubmissionFields = rawSubmissionFields.map((f: any, idx: number) => {
               const safeName = String(f.name || f.label || `Field ${idx + 1}`).trim().replace(/,/g, " ");
               const fieldType = String(f.type || "URL").toUpperCase();
+              const isVidUpload = isVideoUploadFieldCfg(f);
               return {
                 name: safeName,
                 label: String(f.label || safeName).trim().replace(/,/g, " "),
@@ -1050,29 +1166,40 @@ export default function CompetitionsPage() {
                 allowed_formats:
                   fieldType === "AUDIO"
                     ? ALL_AUDIO_FORMATS
+                    : isVidUpload
+                    ? ALL_VIDEO_FORMATS
                     : fieldType === "VIDEO"
                     ? ["youtube"]
+                    : fieldType === "IMAGE"
+                    ? ALL_IMAGE_FORMATS
                     : fieldType === "URL"
                     ? ["youtube", "drive", "url"]
-                    : ["pdf", "docx", "png", "jpg", "zip"],
-                max_size_mb: fieldType === "AUDIO" ? 25.0 : fieldType === "DOCUMENT" || fieldType === "IMAGE" ? 25.0 : null,
+                    : ["pdf", "docx", "png", "jpg", "jpeg", "webp", "zip", ...ALL_VIDEO_FORMATS],
+                max_size_mb: fieldType === "AUDIO" ? 25.0 : isVidUpload ? 150.0 : fieldType === "DOCUMENT" || fieldType === "IMAGE" ? 25.0 : null,
                 display_order: idx + 1,
               };
             });
 
-            const hasLink = cleanSubmissionFields.some((f: any) => f.type === "URL" || f.type === "VIDEO" || /link|url|drive|youtube/i.test(f.name));
+            const hasImage = cleanSubmissionFields.some((f: any) => f.type === "IMAGE");
+            const hasVideoUpload = cleanSubmissionFields.some(isVideoUploadFieldCfg);
+            const hasLink = cleanSubmissionFields.some((f: any) => (f.type === "URL" || (f.type === "VIDEO" && !isVideoUploadFieldCfg(f)) || (/link|url|drive|youtube/i.test(f.name) && !isVideoUploadFieldCfg(f))));
             const hasAudio = cleanSubmissionFields.some((f: any) => f.type === "AUDIO" || /audio|mp3|sound|song|singing/i.test(f.name));
-            const hasFile = cleanSubmissionFields.some((f: any) => f.type === "DOCUMENT" || f.type === "IMAGE" || f.type === "FILE" || /file|document|image|photo/i.test(f.name));
+            const hasDocFile = cleanSubmissionFields.some((f: any) => f.type === "DOCUMENT" || f.type === "FILE" || (/file|document/i.test(f.name) && !isVideoUploadFieldCfg(f)));
+            const hasFile = hasDocFile || hasImage;
 
             const allowedFormats: string[] = [];
-            if (hasFile) allowedFormats.push("FILE");
+            if (hasImage && !hasDocFile) allowedFormats.push("IMAGE");
+            else if (hasFile) allowedFormats.push("FILE");
+            if (hasVideoUpload) allowedFormats.push("VIDEO_UPLOAD");
             if (hasLink) allowedFormats.push("VIDEO_LINK");
             if (hasAudio) allowedFormats.push("AUDIO");
             if (allowedFormats.length === 0) allowedFormats.push("VIDEO_LINK");
 
             const submissionFormatConfig = {
               allow_file_upload: hasFile,
+              allow_image_upload: hasImage,
               allow_video_link: hasLink,
+              allow_video_upload: hasVideoUpload,
               allow_audio_upload: hasAudio,
               allowed_submission_types: allowedFormats,
               enabled_fields: cleanSubmissionFields.map((f: any) => f.name),
@@ -1145,7 +1272,9 @@ export default function CompetitionsPage() {
                 score_visible_for_public: v.score_visible_for_public !== undefined ? !!v.score_visible_for_public : undefined,
                 judging_criteria: cleanCriteria,
                 allow_file_upload: hasFile,
+                allow_image_upload: hasImage,
                 allow_video_link: hasLink,
+                allow_video_upload: hasVideoUpload,
                 allow_audio_upload: hasAudio,
                 submission_formats: allowedFormats,
                 submission_format_config: submissionFormatConfig,
@@ -1189,7 +1318,9 @@ export default function CompetitionsPage() {
               judge_score_weight: judgeWeight,
               judging_criteria: cleanCriteria,
               allow_file_upload: hasFile,
+              allow_image_upload: hasImage,
               allow_video_link: hasLink,
+              allow_video_upload: hasVideoUpload,
               allow_audio_upload: hasAudio,
               submission_formats: allowedFormats,
               submission_format_config: submissionFormatConfig,
@@ -1220,10 +1351,10 @@ function CompetitionControls({
   comp: any | null;
   onClose: () => void;
   onAction: (label: string, fn: () => Promise<any>, reload: () => void, confirmText?: string) => void;
-  initialTab?: "participants" | "workflow" | "judges" | "stage" | "rounds" | "results";
+  initialTab?: "participants" | "gallery" | "workflow" | "judges" | "stage" | "rounds" | "results";
 }) {
   const id = comp ? rowId(comp) : "";
-  const [activeTab, setActiveTab] = useState<"participants" | "workflow" | "judges" | "stage" | "rounds" | "results">(initialTab);
+  const [activeTab, setActiveTab] = useState<"participants" | "gallery" | "workflow" | "judges" | "stage" | "rounds" | "results">(initialTab);
 
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
@@ -1436,6 +1567,8 @@ function CompetitionControls({
           ? "Multi-round knockout lifecycle: Prelims, Semi-Finals, and Grand Finale"
           : activeTab === "results"
           ? "Official certified results, category-wise winners podium, and live judges score breakdown"
+          : activeTab === "gallery"
+          ? "Review uploaded artworks/videos, publish them to public voting gallery, and pick vote-based winners"
           : activeTab === "participants"
           ? "Registered participants, verified payments, and submitted media"
           : activeTab === "judges"
@@ -1491,6 +1624,17 @@ function CompetitionControls({
           <Users className="size-3.5" /> Participants & Submissions
         </button>
         <button
+          onClick={() => setActiveTab("gallery")}
+          aria-pressed={activeTab === "gallery"}
+          className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+            activeTab === "gallery"
+              ? "bg-pink-600 text-white shadow-md shadow-pink-600/30 font-bold"
+              : "border border-pink-500/30 bg-pink-500/10 text-pink-300 hover:bg-pink-500/20"
+          }`}
+        >
+          <Images className="size-3.5 text-pink-400" /> Submissions Gallery
+        </button>
+        <button
           onClick={() => setActiveTab("workflow")}
           aria-pressed={activeTab === "workflow"}
           className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
@@ -1525,6 +1669,8 @@ function CompetitionControls({
         <CompetitionRoundsPanel compId={id} compTitle={comp?.title || comp?.name} />
       ) : activeTab === "results" ? (
         <CompetitionResultsAdminPanel compId={id} comp={comp} onAction={onAction} />
+      ) : activeTab === "gallery" ? (
+        <SubmissionGalleryPanel compId={id} comp={comp} onCompetitionUpdated={reload} />
       ) : activeTab === "participants" ? (
         <CompetitionParticipantsPanel compId={id} compTitle={comp?.title || comp?.name} />
       ) : loading ? (
@@ -2044,6 +2190,8 @@ interface StageMediaItem {
   url: string;
   isAudio: boolean;
   isYouTube: boolean;
+  isVideo: boolean;
+  isImage: boolean;
 }
 
 function extractStageMediaList(item: any): StageMediaItem[] {
@@ -2051,7 +2199,7 @@ function extractStageMediaList(item: any): StageMediaItem[] {
   const out: StageMediaItem[] = [];
   const seen = new Set<string>();
 
-  const pushEntry = (label: string, rawUrl: any, forcedAudio?: boolean, forcedYt?: boolean) => {
+  const pushEntry = (label: string, rawUrl: any, forcedAudio?: boolean, forcedYt?: boolean, forcedVideo?: boolean) => {
     if (typeof rawUrl !== "string") return;
     const url = rawUrl.trim();
     if (!url.startsWith("http://") && !url.startsWith("https://")) return;
@@ -2059,13 +2207,23 @@ function extractStageMediaList(item: any): StageMediaItem[] {
     seen.add(url);
     const cleanLabel = String(label || "Media Track").trim() || "Media Track";
     const isYouTube = forcedYt ?? Boolean(getYouTubeEmbedUrlAdmin(url));
-    const isAudio = forcedAudio ?? isAudioMediaUrl(url, cleanLabel);
-    out.push({ label: cleanLabel, url, isAudio, isYouTube });
+    const lu = url.toLowerCase();
+    const isImage = !isYouTube && (
+      /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif|svg)(\?|$)/i.test(lu) ||
+      (lu.includes("res.cloudinary.com/") && lu.includes("/image/upload/") && !/\.(mp3|wav|m4a|ogg|opus|mp4|mov|avi|mkv|webm|pdf|zip)(\?|$)/i.test(lu))
+    );
+    const isDirectVideo = !isYouTube && !isImage && (
+      forcedVideo === true ||
+      /\.(mp4|mov|avi|mkv|webm|m4v|mpeg|mpg|mpe|mpv|m2v|flv|wmv|ts|mts|m2ts|vob|ogv|3gp|3gpp|3g2)(\?|$)/i.test(lu) ||
+      (lu.includes("res.cloudinary.com/") && lu.includes("/video/upload/") && !/\.(mp3|wav|wave|aac|ogg|oga|m4a|flac|opus)(\?|$)/i.test(lu))
+    );
+    const isAudio = forcedAudio ?? (!isYouTube && !isImage && !isDirectVideo && isAudioMediaUrl(url, cleanLabel));
+    out.push({ label: cleanLabel, url, isAudio, isYouTube, isVideo: isDirectVideo, isImage });
   };
 
   if (Array.isArray(item.media_files)) {
     item.media_files.forEach((mf: any) =>
-      pushEntry(mf?.label || "Audition Track", mf?.url, mf?.is_audio, mf?.is_youtube)
+      pushEntry(mf?.label || "Audition Track", mf?.url, mf?.is_audio, mf?.is_youtube, mf?.is_video)
     );
   }
 
@@ -2077,6 +2235,8 @@ function extractStageMediaList(item: any): StageMediaItem[] {
   }
 
   pushEntry("Audition Audio Track", item.audio_url ?? item.submission?.audio_url);
+  pushEntry("Video Submission", item.video_url ?? item.submission?.video_url);
+  pushEntry("Artwork / Photo", item.artwork_url ?? item.primary_image_url ?? item.submission?.artwork_url);
   pushEntry("Submission Media", item.submission_url ?? item.submission?.submission_url);
 
   return out;
@@ -2147,6 +2307,64 @@ function InlineMediaPlayer({ item, compact = false }: { item: any; compact?: boo
           );
         }
 
+        if (m.isImage) {
+          return (
+            <div key={m.url} className="flex flex-col gap-1.5">
+              <a
+                href={m.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(
+                  "group relative block overflow-hidden rounded-lg border border-pink-500/35 bg-black/40",
+                  compact ? "h-24 w-36" : "max-w-xs aspect-[4/3]"
+                )}
+                title={`View ${m.label}`}
+              >
+                <img
+                  src={m.url}
+                  alt={m.label}
+                  referrerPolicy="no-referrer"
+                  className="size-full object-cover transition-transform group-hover:scale-105"
+                />
+                <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1.5 py-0.5 text-[9.5px] font-bold text-pink-200">
+                  Artwork
+                </span>
+              </a>
+            </div>
+          );
+        }
+
+        if (m.isVideo) {
+          const playableUrl = getPlayableCloudinaryVideoUrl(m.url);
+          return (
+            <div key={m.url} className="flex flex-col gap-1">
+              {compact ? (
+                <button
+                  type="button"
+                  onClick={() => setExpandedYt(expandedYt === m.url ? null : m.url)}
+                  className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/25 transition-colors w-fit"
+                >
+                  <Film className="size-3 text-rose-400" />
+                  <span>{expandedYt === m.url ? "Hide Video" : `Play ${m.label}`}</span>
+                </button>
+              ) : null}
+              {(!compact || expandedYt === m.url) && (
+                <div className="aspect-video w-full max-w-sm overflow-hidden rounded-lg border border-[var(--border)] bg-black">
+                  <video controls playsInline preload="metadata" src={playableUrl} className="size-full object-contain" />
+                </div>
+              )}
+              <a
+                href={m.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[10px] font-mono text-rose-300/80 hover:text-rose-200 underline w-fit"
+              >
+                Open / Download Video
+              </a>
+            </div>
+          );
+        }
+
         const embedUrl = m.isYouTube ? getYouTubeEmbedUrlAdmin(m.url) : null;
         return (
           <div key={m.url} className="flex flex-col gap-1">
@@ -2161,10 +2379,15 @@ function InlineMediaPlayer({ item, compact = false }: { item: any; compact?: boo
                   <span>{expandedYt === m.url ? "Hide Video" : `Watch ${m.label}`}</span>
                 </button>
               ) : (
-                <div className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-3)] px-2 py-1 text-[10.5px] font-mono text-[var(--fg-muted)]">
-                  <Video className="size-3 shrink-0" />
+                <a
+                  href={m.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-3)] px-2 py-1 text-[10.5px] font-mono text-[var(--fg-muted)] hover:text-white"
+                >
+                  <ExternalLink className="size-3 shrink-0" />
                   <span className="truncate">{m.label}</span>
-                </div>
+                </a>
               )}
             </div>
             {embedUrl && expandedYt === m.url && (
@@ -5744,6 +5967,23 @@ function CompetitionResultsAdminPanel({
             >
               <Send className="size-3.5 mr-1" /> Publish Final Results
             </Button>
+
+            {comp?.audience_voting_enabled && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => onAction(
+                  "Finalize winners by votes",
+                  () => competitionsApi.finalizeByVotes(compId, { top_n_winners: 3, publish_results: true, close_voting: true }),
+                  () => { setIsScoresPublic(true); reloadLb(); reloadRounds(); },
+                  "Close audience voting, rank contestants strictly by votes, and publish the Top 3 winners publicly?"
+                )}
+                className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs"
+                title="Close voting and select Top 3 winners by vote tally"
+              >
+                <Trophy className="size-3.5 mr-1" /> Pick Winners by Votes
+              </Button>
+            )}
 
             <Button
               size="sm"

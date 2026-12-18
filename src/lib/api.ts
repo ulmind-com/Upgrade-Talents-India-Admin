@@ -360,6 +360,65 @@ export const competitionsApi = {
   },
   deleteAllMusic: (compId: string) =>
     api<any>(`${comp}/${compId}/delete-all-music`, { method: "DELETE" }),
+  submissions: (
+    compId: string,
+    q?: {
+      category?: string;
+      status?: string;
+      published_only?: boolean;
+      search?: string;
+      skip?: number;
+      limit?: number;
+    }
+  ) => api<any>(`${comp}/${compId}/submissions`, { query: q }),
+  publishSubmissions: (
+    compId: string,
+    body?: {
+      submission_ids?: string[];
+      open_voting?: boolean;
+      publish_competition?: boolean;
+    }
+  ) =>
+    api<any>(`${comp}/${compId}/submissions/publish`, {
+      method: "POST",
+      body: body ?? { open_voting: true, publish_competition: true },
+    }),
+  unpublishSubmissions: (compId: string, submissionIds?: string[]) =>
+    api<any>(`${comp}/${compId}/submissions/unpublish`, {
+      method: "POST",
+      body: submissionIds ? { submission_ids: submissionIds } : {},
+    }),
+  updateSubmissionStatus: (
+    compId: string,
+    subId: string,
+    body: {
+      status?: "SUBMITTED" | "APPROVED" | "REJECTED" | "UNDER_REVIEW";
+      is_published_for_voting?: boolean;
+      notes?: string;
+      rejection_reason?: string;
+    }
+  ) =>
+    api<any>(`${comp}/${compId}/submissions/${subId}/status`, {
+      method: "PATCH",
+      body,
+    }),
+  publishSingleSubmission: (compId: string, subId: string) =>
+    api<any>(`${comp}/${compId}/submissions/${subId}/publish`, { method: "POST" }),
+  rejectSingleSubmission: (compId: string, subId: string, rejectionReason?: string) =>
+    api<any>(`${comp}/${compId}/submissions/${subId}/reject`, {
+      method: "POST",
+      body: rejectionReason ? { rejection_reason: rejectionReason } : {},
+    }),
+  finalizeByVotes: (
+    compId: string,
+    body?: { top_n_winners?: number; publish_results?: boolean; close_voting?: boolean }
+  ) =>
+    api<any>(`${comp}/${compId}/results/finalize-by-votes`, {
+      method: "POST",
+      body: body ?? { top_n_winners: 3, publish_results: true, close_voting: true },
+    }),
+  winners: (compId: string, q?: { top_n?: number; category?: string }) =>
+    api<any>(`${comp}/${compId}/winners`, { query: q }),
   togglePublicScores: (compId: string, enabled?: boolean) =>
     api<any>(`${comp}/${compId}/toggle-public-scores`, {
       method: "PATCH",

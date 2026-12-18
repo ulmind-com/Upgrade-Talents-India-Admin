@@ -1,12 +1,12 @@
 "use client";
 
-import { Users, Radio, Trophy, Layers, Gavel, Share2, Pencil, Trash2, UserCheck } from "lucide-react";
+import { Users, Radio, Trophy, Layers, Gavel, Share2, Pencil, Trash2, UserCheck, Images } from "lucide-react";
 import { Button, StatusBadge } from "@/components/Kit";
 import { formatDate } from "@/lib/utils";
 
 type CompetitionCardProps = {
   row: any;
-  onOpen: (tab: "participants" | "workflow" | "judges" | "stage" | "rounds" | "results") => void;
+  onOpen: (tab: "participants" | "gallery" | "workflow" | "judges" | "stage" | "rounds" | "results") => void;
   onShare: () => void;
   onTogglePublish: () => void;
   onEdit: () => void;
@@ -17,9 +17,12 @@ export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onEdit,
   const published = !!row.is_published;
   const fmts = row.submission_formats || [];
   const fields = row.dynamic_submission_fields || [];
-  const hasLink = fmts.includes("VIDEO_LINK") || fields.some((f: any) => f.type === "URL" || f.type === "VIDEO" || /link|url|drive|youtube/i.test(f.name));
-  const hasAudio = fmts.includes("AUDIO") || fields.some((f: any) => f.type === "AUDIO" || /audio|mp3/i.test(f.name));
-  const hasFile = fmts.includes("FILE") || fields.some((f: any) => f.type === "DOCUMENT" || f.type === "IMAGE" || /file|document|photo/i.test(f.name));
+  const hasImage = fmts.includes("IMAGE") || !!row.allow_image_upload || fields.some((f: any) => String(f.type || "").toUpperCase() === "IMAGE");
+  const hasVideoUpload = fmts.includes("VIDEO_UPLOAD") || !!row.allow_video_upload || fields.some((f: any) => String(f.type || "").toUpperCase() === "VIDEO" && Array.isArray(f.allowed_formats) && f.allowed_formats.some((x: string) => ["mp4", "mov", "avi", "mkv", "webm"].includes(String(x).toLowerCase())));
+  const hasLink = fmts.includes("VIDEO_LINK") || !!row.allow_video_link || fields.some((f: any) => f.type === "URL" || (f.type === "VIDEO" && !hasVideoUpload) || /link|url|drive|youtube/i.test(f.name));
+  const hasAudio = fmts.includes("AUDIO") || !!row.allow_audio_upload || fields.some((f: any) => f.type === "AUDIO" || /audio|mp3/i.test(f.name));
+  const hasFile = (fmts.includes("FILE") || !!row.allow_file_upload || fields.some((f: any) => f.type === "DOCUMENT" || /file|document/i.test(f.name))) && !hasImage;
+  const galleryPublished = !!(row.submissions_published || row.gallery_published);
   const entrants = row.participants_count ?? row.total_registered ?? row.registrations_count ?? row.total_participants;
 
   return (
@@ -107,10 +110,12 @@ export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onEdit,
             )}
           </dd>
         </div>
-        {(hasLink || hasAudio || hasFile) && (
+        {(hasImage || hasVideoUpload || hasLink || hasAudio || hasFile) && (
           <div className="flex items-center gap-1.5">
             <dt className="text-[var(--fg-subtle)]">Formats</dt>
-            <dd className="flex items-center gap-1">
+            <dd className="flex flex-wrap items-center gap-1">
+              {hasImage && <span className="rounded bg-pink-500/15 px-1.5 py-0.5 text-[10.5px] font-medium text-pink-600 dark:text-pink-300">Art/Image</span>}
+              {hasVideoUpload && <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10.5px] font-medium text-rose-600 dark:text-rose-300">Video File</span>}
               {hasLink && <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10.5px] font-medium text-sky-700 dark:text-sky-400">Link</span>}
               {hasAudio && <span className="rounded bg-violet-500/10 px-1.5 py-0.5 text-[10.5px] font-medium text-violet-700 dark:text-violet-400">MP3</span>}
               {hasFile && <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-700 dark:text-amber-400">File</span>}
@@ -121,6 +126,18 @@ export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onEdit,
 
       {/* ── Run-the-event controls ── */}
       <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-3">
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => onOpen("gallery")}
+          className="border-pink-500/40 bg-pink-500/10 text-pink-700 dark:text-pink-300 hover:bg-pink-500/20 hover:text-pink-900 dark:hover:text-white text-[11px] font-semibold"
+          title="Review submitted artworks/videos, publish for public voting, and pick vote winners"
+        >
+          <Images className="size-3.5 text-pink-600 dark:text-pink-400" aria-hidden /> Submissions Gallery
+          {galleryPublished && (
+            <span className="ml-1 size-1.5 rounded-full bg-emerald-400" title="Gallery Published" />
+          )}
+        </Button>
         <Button
           size="sm"
           variant="secondary"
