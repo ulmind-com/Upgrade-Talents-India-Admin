@@ -512,8 +512,8 @@ const isVideoUploadFieldCfg = (f: any): boolean => {
 const SUBMISSION_PRESETS = [
   {
     id: "art_image_only",
-    label: "🎨 Art / Drawing Image Upload",
-    hint: "Contestants upload their artwork/drawing image for public gallery viewing & voting",
+    label: "🎨 Art Competition (Artwork Image Only)",
+    hint: "Strictly image/drawing upload only (no video upload) for public gallery viewing & voting",
     fields: [
       {
         name: "artwork_image",
@@ -522,32 +522,32 @@ const SUBMISSION_PRESETS = [
         required: true,
         allowed_formats: ALL_IMAGE_FORMATS,
         max_size_mb: 25.0,
-        description: "Upload your drawing or artwork image (PNG, JPG, JPEG, WEBP, GIF)",
+        description: "Upload your drawing or artwork image (PNG, JPG, JPEG, WEBP, GIF, HEIC, AVIF, TIFF, BMP)",
         display_order: 1,
       },
     ],
   },
   {
     id: "dance_video_upload",
-    label: "🎬 Direct Video File Upload (Dance/Talent)",
-    hint: "Contestants upload a video file directly (.mp4, .mov, .avi, .mkv, .webm) for audience viewing & voting",
+    label: "💃 Dance Competition (Direct Video File)",
+    hint: "For Dance/performance competitions: contestants upload a video file directly (.mp4, .mov, .avi, .mkv, .webm, .3gp)",
     fields: [
       {
         name: "video_file",
-        label: "Video File Upload",
+        label: "Dance Performance Video File",
         type: "VIDEO",
         required: true,
         allowed_formats: ALL_VIDEO_FORMATS,
         max_size_mb: 95.0,
-        description: "Upload your performance video file (.mp4, .mov, .avi, .mkv, .webm, .wmv, .flv, etc. up to 95 MB)",
+        description: "Upload your dance performance video file (.mp4, .mov, .avi, .mkv, .webm, .3gp, up to 95 MB)",
         display_order: 1,
       },
     ],
   },
   {
     id: "video_or_link",
-    label: "🎥 Video File + YouTube Link",
-    hint: "Contestants can either upload a direct video file or submit a YouTube link",
+    label: "🎥 Dance Video File + YouTube Link",
+    hint: "For Dance competitions: contestants can upload a direct video file or submit a YouTube link",
     fields: [
       {
         name: "video_file",
@@ -824,8 +824,8 @@ function SubmissionFieldsBuilder({
                     }}
                     className="w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-2 py-1 text-xs font-medium text-[var(--fg)] focus:border-[var(--brand)] focus:outline-none"
                   >
-                    <option value="IMAGE">🎨 Photo / Artwork Upload</option>
-                    <option value="VIDEO_UPLOAD">🎬 Direct Video File Upload</option>
+                    <option value="IMAGE">🎨 Artwork Image Only (Art Competition)</option>
+                    <option value="VIDEO_UPLOAD">💃 Direct Video File Upload (Dance Only)</option>
                     <option value="URL">🔗 Drive / YouTube Link</option>
                     <option value="VIDEO">🔴 YouTube Link Only</option>
                     <option value="AUDIO">🎵 Audio / Music Upload</option>
@@ -1174,7 +1174,7 @@ export default function CompetitionsPage() {
                     ? ALL_IMAGE_FORMATS
                     : fieldType === "URL"
                     ? ["youtube", "drive", "url"]
-                    : ["pdf", "docx", "png", "jpg", "jpeg", "webp", "zip", ...ALL_VIDEO_FORMATS],
+                    : ["pdf", "docx", "png", "jpg", "jpeg", "webp", "zip"],
                 max_size_mb: fieldType === "AUDIO" ? 25.0 : isVidUpload ? 95.0 : fieldType === "DOCUMENT" || fieldType === "IMAGE" ? 25.0 : null,
                 display_order: idx + 1,
               };
