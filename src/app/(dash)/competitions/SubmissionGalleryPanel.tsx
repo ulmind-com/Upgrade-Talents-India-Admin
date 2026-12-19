@@ -304,6 +304,16 @@ export function SubmissionGalleryPanel({
   }
 
   const galleryPublished = Boolean(data?.submissions_published || comp?.submissions_published);
+  const votingIsOpen = String(data?.voting_status || comp?.voting_status || "").toUpperCase() === "OPEN" && galleryPublished && !comp?.results_published;
+  const leaderboardPublished = Boolean(comp?.results_published || comp?.score_visible_for_public);
+  const hasVideoUpload =
+    Boolean(comp?.allow_video_upload) ||
+    (Array.isArray(comp?.submission_formats) && comp.submission_formats.includes("VIDEO_UPLOAD"));
+  const isArtComp =
+    !hasVideoUpload &&
+    (Boolean(comp?.allow_image_upload) ||
+      (Array.isArray(comp?.submission_formats) && comp.submission_formats.includes("IMAGE")) ||
+      /\b(art|drawing|painting|sketch)\b/i.test(String(comp?.category || "")));
 
   return (
     <div className="flex flex-col gap-5 text-xs">
@@ -314,7 +324,7 @@ export function SubmissionGalleryPanel({
             <div className="flex items-center gap-2 flex-wrap">
               <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
                 <ImageIcon className="size-4 text-pink-400" />
-                Submissions Gallery &amp; Public Voting Control
+                {isArtComp ? "Art Gallery, Public Voting & Leaderboard" : "Submissions Gallery & Public Voting Control"}
               </h3>
               <span
                 className={cn(
@@ -324,11 +334,29 @@ export function SubmissionGalleryPanel({
                     : "bg-amber-500/15 text-amber-300 border-amber-500/30"
                 )}
               >
-                {galleryPublished ? "Public Gallery: LIVE" : "Gallery: HIDDEN (Admin Review)"}
+                {votingIsOpen
+                  ? "Public Voting: LIVE"
+                  : galleryPublished
+                  ? "Public Gallery: LIVE"
+                  : "Gallery: HIDDEN (Admin Review)"}
               </span>
+              {isArtComp && (
+                <span
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider border",
+                    leaderboardPublished
+                      ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
+                      : "bg-slate-500/20 text-slate-300 border-slate-500/30"
+                  )}
+                >
+                  {leaderboardPublished ? "Leaderboard: PUBLISHED" : "Leaderboard: HIDDEN"}
+                </span>
+              )}
             </div>
             <p className="mt-1 text-[11.5px] text-[var(--fg-muted)]">
-              Review uploaded artworks, dance videos, or music entries. Publish them when ready so normal users can view and vote, then pick winners by votes.
+              {isArtComp
+                ? "Step 1: After the Art Competition ends and competitors upload their drawing photos, click 'Open Public Voting'. Step 2: While voting runs, leaderboard stays hidden. Step 3: When voting finishes, click 'Close Voting & Publish Leaderboard' to reveal category-wise winners (no judges)."
+                : "Review uploaded artworks, dance videos, or music entries. Publish them when ready so normal users can view and vote, then pick winners by votes."}
             </p>
           </div>
 
@@ -341,7 +369,7 @@ export function SubmissionGalleryPanel({
               onClick={handlePublishAll}
               className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
             >
-              <Send className="size-3.5 mr-1" /> Publish All &amp; Open Voting
+              <Send className="size-3.5 mr-1" /> {isArtComp ? "Open Public Voting (Publish Photos)" : "Publish All & Open Voting"}
             </Button>
 
             {galleryPublished && (
@@ -377,7 +405,7 @@ export function SubmissionGalleryPanel({
                 onClick={handleFinalizeByVotes}
                 className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px]"
               >
-                <Trophy className="size-3.5 mr-1" /> Pick Winners by Votes
+                <Trophy className="size-3.5 mr-1" /> {isArtComp ? "Close Voting & Publish Leaderboard" : "Pick Winners by Votes"}
               </Button>
             </div>
 

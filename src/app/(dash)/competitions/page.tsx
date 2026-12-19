@@ -5928,7 +5928,9 @@ function CompetitionResultsAdminPanel({
                 </span>
               </div>
               <p className="text-xs text-[var(--fg-muted)] mt-0.5">
-                Authoritative multi-round scores, judging evaluations, and category-wise champions for &ldquo;{comp?.title || "Competition"}&rdquo;.
+                {comp?.judge_scoring_enabled === false
+                  ? `Official public-vote rankings and category-wise winners (no judges) for “${comp?.title || "Competition"}”.`
+                  : `Authoritative multi-round scores, judging evaluations, and category-wise champions for “${comp?.title || "Competition"}”.`}
               </p>
             </div>
           </div>
