@@ -5990,20 +5990,47 @@ function CompetitionResultsAdminPanel({
               )}
             </Button>
 
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => onAction(
-                "Publish results",
-                () => competitionsApi.publishResults(compId),
-                () => { reloadLb(); reloadRounds(); },
-                "Are you sure you want to publish official results and notify contestants?"
-              )}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
-              title="Publish official final results"
-            >
-              <Send className="size-3.5 mr-1" /> Publish Final Results
-            </Button>
+            {isScoresPublic ? (
+              <Button
+                size="sm"
+                variant="danger"
+                loading={scoreToggleBusy}
+                onClick={() => onAction(
+                  "Unpublish final results",
+                  () => competitionsApi.togglePublicScores(compId, false),
+                  () => { setIsScoresPublic(false); reloadLb(); reloadRounds(); },
+                  "Hide the published official results and leaderboard from the public website?"
+                )}
+                className="font-bold text-xs"
+                title="Turn off published official results"
+              >
+                <EyeOff className="size-3.5 mr-1" /> Unpublish Final Results
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => onAction(
+                  "Publish final results",
+                  () =>
+                    comp?.judge_scoring_enabled === false && comp?.audience_voting_enabled
+                      ? competitionsApi.finalizeByVotes(compId, {
+                          top_n_winners: 3,
+                          publish_results: true,
+                          close_voting: true,
+                        })
+                      : competitionsApi.publishResults(compId),
+                  () => { setIsScoresPublic(true); reloadLb(); reloadRounds(); },
+                  comp?.judge_scoring_enabled === false
+                    ? "Close public voting, compute fresh vote-based rankings, and publish the official category-wise leaderboard?"
+                    : "Are you sure you want to publish official results and notify contestants?"
+                )}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
+                title="Publish official final results"
+              >
+                <Send className="size-3.5 mr-1" /> Publish Final Results
+              </Button>
+            )}
 
             {comp?.audience_voting_enabled && (
               <Button
