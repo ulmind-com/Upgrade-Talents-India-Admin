@@ -958,6 +958,28 @@ export default function CompetitionsPage() {
                   reload
                 )
               }
+              onTogglePublicForVote={() => {
+                const resultsPub = Boolean(row.score_visible_for_public || row.results_published || row.result_status === "PUBLISHED");
+                const vStatus = String(row.effective_voting_status || row.voting_status || "CLOSED").toUpperCase();
+                const isLive = Boolean(row.can_vote ?? (vStatus === "OPEN" && !resultsPub));
+                if (isLive) {
+                  run(
+                    "Stop Public Voting",
+                    () => competitionsApi.closeVoting(rowId(row)),
+                    reload
+                  );
+                } else {
+                  run(
+                    "Public for Vote",
+                    () =>
+                      competitionsApi.publishSubmissions(rowId(row), {
+                        open_voting: true,
+                        publish_competition: true,
+                      }),
+                    reload
+                  );
+                }
+              }}
               onEdit={edit}
               onDelete={remove}
             />
@@ -5913,7 +5935,7 @@ function CompetitionResultsAdminPanel({
   }, [rawParticipants, showUnscored]);
 
   const top3 = hasAnyScoresOrVotes ? visibleResultParticipants.slice(0, 3) : [];
-  const publicResultsUrl = `https://upgradetalentsindia.in/competitions/${compId}/results`;
+  const publicResultsUrl = `https://upgradetalentsindia.in/leaderboard?competition=${compId}`;
 
   return (
     <div className="flex flex-col gap-6 text-xs">

@@ -1,6 +1,6 @@
 "use client";
 
-import { Users, Radio, Trophy, Layers, Gavel, Share2, Pencil, Trash2, UserCheck, Images } from "lucide-react";
+import { Users, Radio, Trophy, Layers, Gavel, Share2, Pencil, Trash2, UserCheck, Images, Heart } from "lucide-react";
 import { Button, StatusBadge } from "@/components/Kit";
 import { formatDate } from "@/lib/utils";
 
@@ -9,12 +9,16 @@ type CompetitionCardProps = {
   onOpen: (tab: "participants" | "gallery" | "workflow" | "judges" | "stage" | "rounds" | "results") => void;
   onShare: () => void;
   onTogglePublish: () => void;
+  onTogglePublicForVote?: () => void;
   onEdit: () => void;
   onDelete: () => void;
 };
 
-export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onEdit, onDelete }: CompetitionCardProps) {
+export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onTogglePublicForVote, onEdit, onDelete }: CompetitionCardProps) {
   const published = !!row.is_published;
+  const resultsPublic = Boolean(row.score_visible_for_public || row.results_published || row.result_status === "PUBLISHED");
+  const effectiveVotingStatus = String(row.effective_voting_status || row.voting_status || "CLOSED").toUpperCase();
+  const isVotingLive = Boolean(row.can_vote ?? (effectiveVotingStatus === "OPEN" && !resultsPublic));
   const fmts = row.submission_formats || [];
   const fields = row.dynamic_submission_fields || [];
   const hasImage = fmts.includes("IMAGE") || !!row.allow_image_upload || fields.some((f: any) => String(f.type || "").toUpperCase() === "IMAGE");
@@ -79,6 +83,16 @@ export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onEdit,
 
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge value={row.status || row.state} />
+          {isVotingLive && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-pink-500/40 bg-pink-500/15 px-2 py-0.5 text-[10.5px] font-bold text-pink-700 dark:text-pink-300">
+              <Heart className="size-2.5 fill-current" /> Public Voting ON
+            </span>
+          )}
+          {resultsPublic && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10.5px] font-bold text-amber-700 dark:text-amber-300">
+              <Trophy className="size-2.5" /> Results Public
+            </span>
+          )}
           <span
             className={
               published
@@ -126,6 +140,22 @@ export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onEdit,
 
       {/* ── Run-the-event controls ── */}
       <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-3">
+        {onTogglePublicForVote && (
+          <Button
+            size="sm"
+            variant={isVotingLive ? "danger" : "success"}
+            onClick={onTogglePublicForVote}
+            className="text-[11px] font-bold"
+            title={
+              isVotingLive
+                ? "Close public voting for this competition"
+                : "Publish submitted entries and open public voting"
+            }
+          >
+            <Heart className="size-3.5" aria-hidden />
+            {isVotingLive ? "Stop Voting" : "Public for Vote"}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="secondary"
