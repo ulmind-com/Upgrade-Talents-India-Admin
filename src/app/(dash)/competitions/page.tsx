@@ -1390,6 +1390,19 @@ function CompetitionControls({
 }) {
   const id = comp ? rowId(comp) : "";
   const [activeTab, setActiveTab] = useState<"participants" | "gallery" | "workflow" | "judges" | "stage" | "rounds" | "results">(initialTab);
+  const compFmts: string[] = Array.isArray(comp?.submission_formats) ? comp.submission_formats : [];
+  const compFields: any[] = Array.isArray(comp?.dynamic_submission_fields) ? comp.dynamic_submission_fields : [];
+  const supportsVisualGallery = Boolean(
+    comp?.allow_image_upload ||
+      comp?.allow_video_upload ||
+      comp?.submissions_published ||
+      comp?.gallery_published ||
+      comp?.public_voting_gallery_enabled ||
+      compFmts.includes("IMAGE") ||
+      compFmts.includes("VIDEO_UPLOAD") ||
+      compFields.some((f: any) => String(f?.type || "").toUpperCase() === "IMAGE")
+  );
+  const judgeScoringEnabled = comp?.judge_scoring_enabled !== false;
 
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
@@ -1658,44 +1671,50 @@ function CompetitionControls({
         >
           <Users className="size-3.5" /> Participants & Submissions
         </button>
-        <button
-          onClick={() => setActiveTab("gallery")}
-          aria-pressed={activeTab === "gallery"}
-          className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
-            activeTab === "gallery"
-              ? "bg-pink-600 text-white shadow-md shadow-pink-600/30 font-bold"
-              : "border border-pink-500/30 bg-pink-500/10 text-pink-300 hover:bg-pink-500/20"
-          }`}
-        >
-          <Images className="size-3.5 text-pink-400" /> Submissions Gallery
-        </button>
-        <button
-          onClick={() => setActiveTab("workflow")}
-          aria-pressed={activeTab === "workflow"}
-          className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
-            activeTab === "workflow"
-              ? "bg-[var(--brand)] text-[var(--on-brand)]"
-              : "border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg-muted)] hover:text-white"
-          }`}
-        >
-          <Gavel className="size-3.5" /> Judging & Session Controls
-        </button>
-        <button
-          onClick={() => setActiveTab("judges")}
-          aria-pressed={activeTab === "judges"}
-          className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
-            activeTab === "judges"
-              ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30 font-bold"
-              : "border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
-          }`}
-        >
-          <UserCheck className="size-3.5 text-emerald-400" /> Assign Judges
-          {Array.isArray(data?.progress?.judge_details) && data.progress.judge_details.length > 0 && (
-            <span className="ml-0.5 rounded-full bg-black/30 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
-              {data.progress.judge_details.length}
-            </span>
-          )}
-        </button>
+        {supportsVisualGallery && (
+          <button
+            onClick={() => setActiveTab("gallery")}
+            aria-pressed={activeTab === "gallery"}
+            className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+              activeTab === "gallery"
+                ? "bg-pink-600 text-white shadow-md shadow-pink-600/30 font-bold"
+                : "border border-pink-500/30 bg-pink-500/10 text-pink-300 hover:bg-pink-500/20"
+            }`}
+          >
+            <Images className="size-3.5 text-pink-400" /> Submissions Gallery
+          </button>
+        )}
+        {judgeScoringEnabled && (
+          <>
+            <button
+              onClick={() => setActiveTab("workflow")}
+              aria-pressed={activeTab === "workflow"}
+              className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+                activeTab === "workflow"
+                  ? "bg-[var(--brand)] text-[var(--on-brand)]"
+                  : "border border-[var(--border)] bg-[var(--surface-2)] text-[var(--fg-muted)] hover:text-white"
+              }`}
+            >
+              <Gavel className="size-3.5" /> Judging & Session Controls
+            </button>
+            <button
+              onClick={() => setActiveTab("judges")}
+              aria-pressed={activeTab === "judges"}
+              className={`cursor-pointer rounded-xl px-4 py-2 text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+                activeTab === "judges"
+                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/30 font-bold"
+                  : "border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+              }`}
+            >
+              <UserCheck className="size-3.5 text-emerald-400" /> Assign Judges
+              {Array.isArray(data?.progress?.judge_details) && data.progress.judge_details.length > 0 && (
+                <span className="ml-0.5 rounded-full bg-black/30 px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
+                  {data.progress.judge_details.length}
+                </span>
+              )}
+            </button>
+          </>
+        )}
       </div>
 
       {activeTab === "stage" ? (

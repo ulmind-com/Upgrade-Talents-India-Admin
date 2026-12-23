@@ -27,6 +27,14 @@ export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onToggl
   const hasAudio = fmts.includes("AUDIO") || !!row.allow_audio_upload || fields.some((f: any) => f.type === "AUDIO" || /audio|mp3/i.test(f.name));
   const hasFile = (fmts.includes("FILE") || !!row.allow_file_upload || fields.some((f: any) => f.type === "DOCUMENT" || /file|document/i.test(f.name))) && !hasImage;
   const galleryPublished = !!(row.submissions_published || row.gallery_published);
+  const supportsVisualGallery = Boolean(
+    hasImage ||
+    hasVideoUpload ||
+    galleryPublished ||
+    row.public_voting_gallery_enabled
+  );
+  const showPublicForVote = Boolean(supportsVisualGallery && row.audience_voting_enabled !== false);
+  const judgeEnabled = row.judge_scoring_enabled !== false;
   const entrants = row.participants_count ?? row.total_registered ?? row.registrations_count ?? row.total_participants;
 
   return (
@@ -140,7 +148,7 @@ export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onToggl
 
       {/* ── Run-the-event controls ── */}
       <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-3">
-        {onTogglePublicForVote && (
+        {onTogglePublicForVote && showPublicForVote && (
           <Button
             size="sm"
             variant={isVotingLive ? "danger" : "success"}
@@ -156,18 +164,20 @@ export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onToggl
             {isVotingLive ? "Stop Voting" : "Public for Vote"}
           </Button>
         )}
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => onOpen("gallery")}
-          className="border-pink-500/40 bg-pink-500/10 text-pink-700 dark:text-pink-300 hover:bg-pink-500/20 hover:text-pink-900 dark:hover:text-white text-[11px] font-semibold"
-          title="Review submitted artworks/videos, publish for public voting, and pick vote winners"
-        >
-          <Images className="size-3.5 text-pink-600 dark:text-pink-400" aria-hidden /> Submissions Gallery
-          {galleryPublished && (
-            <span className="ml-1 size-1.5 rounded-full bg-emerald-400" title="Gallery Published" />
-          )}
-        </Button>
+        {supportsVisualGallery && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => onOpen("gallery")}
+            className="border-pink-500/40 bg-pink-500/10 text-pink-700 dark:text-pink-300 hover:bg-pink-500/20 hover:text-pink-900 dark:hover:text-white text-[11px] font-semibold"
+            title="Review submitted artworks/videos, publish for public voting, and pick vote winners"
+          >
+            <Images className="size-3.5 text-pink-600 dark:text-pink-400" aria-hidden /> Submissions Gallery
+            {galleryPublished && (
+              <span className="ml-1 size-1.5 rounded-full bg-emerald-400" title="Gallery Published" />
+            )}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="secondary"
@@ -195,24 +205,28 @@ export function CompetitionCard({ row, onOpen, onShare, onTogglePublish, onToggl
         >
           <Layers className="size-3.5" aria-hidden /> Rounds
         </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => onOpen("workflow")}
-          className="text-[11px] font-semibold"
-          title="Judging and session controls"
-        >
-          <Gavel className="size-3.5" aria-hidden /> Judging
-        </Button>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => onOpen("judges")}
-          className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 hover:text-emerald-900 dark:hover:text-white text-[11px] font-semibold"
-          title="View and assign judges to this competition"
-        >
-          <UserCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden /> Judges
-        </Button>
+        {judgeEnabled && (
+          <>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => onOpen("workflow")}
+              className="text-[11px] font-semibold"
+              title="Judging and session controls"
+            >
+              <Gavel className="size-3.5" aria-hidden /> Judging
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => onOpen("judges")}
+              className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 hover:text-emerald-900 dark:hover:text-white text-[11px] font-semibold"
+              title="View and assign judges to this competition"
+            >
+              <UserCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden /> Judges
+            </Button>
+          </>
+        )}
         <Button
           size="sm"
           variant="ghost"
