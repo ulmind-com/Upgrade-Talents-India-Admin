@@ -426,6 +426,14 @@ export default function EventsPage() {
                 defaultValue: true,
               },
               {
+                name: "cash_on_venue_enabled",
+                label: "Cash on Venue (Pay at Gate)",
+                type: "toggle",
+                half: true,
+                defaultValue: true,
+                hint: "Turn OFF to require Online Payment only for this event.",
+              },
+              {
                 name: "is_visible",
                 label: "Visible on website",
                 type: "toggle",
@@ -438,6 +446,44 @@ export default function EventsPage() {
                 type: "toggle",
                 half: true,
                 defaultValue: false,
+              },
+              {
+                name: "you_should_know",
+                label: "You Should Know (Optional)",
+                type: "textarea",
+                placeholder: "Plain text notes, entry instructions, parking, dress code…",
+                hint: "Optional plain text shown on the event page.",
+              },
+              {
+                name: "terms_and_conditions",
+                label: "Terms & Conditions (Optional)",
+                type: "textarea",
+                placeholder: "Plain text event terms, refund policy, conduct rules…",
+                hint: "Optional plain text shown on the event page.",
+              },
+              {
+                name: "connect_facebook",
+                label: "Facebook URL (Optional)",
+                half: true,
+                placeholder: "https://facebook.com/...",
+              },
+              {
+                name: "connect_instagram",
+                label: "Instagram URL (Optional)",
+                half: true,
+                placeholder: "https://instagram.com/...",
+              },
+              {
+                name: "connect_twitter",
+                label: "X / Twitter URL (Optional)",
+                half: true,
+                placeholder: "https://x.com/...",
+              },
+              {
+                name: "connect_linkedin",
+                label: "LinkedIn URL (Optional)",
+                half: true,
+                placeholder: "https://linkedin.com/...",
               },
               {
                 name: "categories",
@@ -460,11 +506,19 @@ export default function EventsPage() {
                   parsedCategories = [];
                 }
               }
+              const cwu = r.connect_with_us && typeof r.connect_with_us === "object" ? r.connect_with_us : {};
               return {
                 ...r,
                 image_url: r.image_url || r.card_image_url || "",
                 banner_url: r.banner_url || r.banner_image_url || "",
                 categories: parsedCategories,
+                cash_on_venue_enabled: r.cash_on_venue_enabled !== undefined ? Boolean(r.cash_on_venue_enabled) : true,
+                you_should_know: r.you_should_know || "",
+                terms_and_conditions: r.terms_and_conditions || "",
+                connect_facebook: cwu.facebook || "",
+                connect_instagram: cwu.instagram || "",
+                connect_twitter: cwu.twitter || "",
+                connect_linkedin: cwu.linkedin || "",
               };
             },
             toBody: (v) => {
@@ -481,6 +535,16 @@ export default function EventsPage() {
 
               const totalCatCap = cleanCategories.reduce((sum: number, c: any) => sum + (c.capacity ? Number(c.capacity) : 0), 0);
               const firstCatPrice = cleanCategories.length > 0 ? cleanCategories[0].price : 0;
+
+              const cleanUrl = (val: any) => {
+                const s = String(val || "").trim();
+                return s ? s : null;
+              };
+              const fb = cleanUrl(v.connect_facebook);
+              const ig = cleanUrl(v.connect_instagram);
+              const tw = cleanUrl(v.connect_twitter);
+              const li = cleanUrl(v.connect_linkedin);
+              const hasSocial = Boolean(fb || ig || tw || li);
 
               return {
                 title: v.title,
@@ -501,6 +565,10 @@ export default function EventsPage() {
                 is_visible: !!v.is_visible,
                 registration_enabled: !!v.registration_enabled,
                 ticket_enabled: !!v.ticket_enabled,
+                cash_on_venue_enabled: v.cash_on_venue_enabled !== undefined ? !!v.cash_on_venue_enabled : true,
+                you_should_know: cleanUrl(v.you_should_know),
+                terms_and_conditions: cleanUrl(v.terms_and_conditions),
+                connect_with_us: hasSocial ? { facebook: fb, instagram: ig, twitter: tw, linkedin: li } : null,
                 display_order: Number(v.display_order) || 0,
               };
             },

@@ -15,6 +15,8 @@ import {
   RefreshCw,
   Search,
   Send,
+  Square,
+  Trash2,
   Trophy,
   X,
   XCircle,
@@ -142,6 +144,13 @@ export function SubmissionGalleryPanel({
   const [search, setSearch] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [topNWinners, setTopNWinners] = useState<number>(3);
+  const [votingDaysInput, setVotingDaysInput] = useState<string>(
+    comp?.voting_duration_days != null
+      ? String(comp.voting_duration_days)
+      : comp?.voting_time != null
+      ? String(comp.voting_time)
+      : ""
+  );
   const [previewItem, setPreviewItem] = useState<{ url: string; title: string; author: string } | null>(null);
   const [rejectTarget, setRejectTarget] = useState<{ id: string; name: string } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -196,9 +205,20 @@ export function SubmissionGalleryPanel({
   }, [submissions, category, statusFilter, visibilityFilter, search]);
 
   const handlePublishAll = async () => {
+    const canPub = data?.can_publish_submissions ?? comp?.can_publish_submissions ?? true;
+    if (!canPub) {
+      push("error", data?.publish_blocked_reason || comp?.publish_blocked_reason || "Cannot publish submissions before the registration deadline passes.");
+      return;
+    }
+    const parsedDays = votingDaysInput.trim() === "" ? undefined : Number(votingDaysInput);
+    if (parsedDays !== undefined && (isNaN(parsedDays) || parsedDays < 0)) {
+      push("error", "Enter a valid non-negative number of voting days.");
+      return;
+    }
+    const daysHint = parsedDays && parsedDays > 0 ? ` Public voting will stay open for ${parsedDays} day(s).` : "";
     const ok = await confirm(
-      "Publish Submissions to Public Gallery",
-      "All valid SUBMITTED/APPROVED entries will become visible on the public competition page so users can view them and vote. Audience voting will also open. Continue?"
+      "Publish All Submissions & Open Public Voting",
+      `All valid SUBMITTED/APPROVED entries will become visible in the public gallery so users can view and vote.${daysHint} Continue?`
     );
     if (!ok) return;
     setBusyKey("publish-all");
@@ -206,12 +226,70 @@ export function SubmissionGalleryPanel({
       const res = await competitionsApi.publishSubmissions(compId, {
         open_voting: true,
         publish_competition: true,
+        ...(parsedDays !== undefined ? { voting_duration_days: parsedDays, voting_time: parsedDays } : {}),
       });
       push("success", res?.message || "Submissions published for public viewing and voting.");
       reload();
       onCompetitionUpdated?.();
     } catch (e: any) {
       push("error", e?.message || "Failed to publish submissions gallery.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleStopVoting = async () => {
+    const ok = await confirm(
+      "Stop Public Voting",
+      "Close audience voting now? Existing votes remain saved, and you can publish the category-wise leaderboard when ready."
+    );
+    if (!ok) return;
+    setBusyKey("stop-voting");
+    try {
+      const res = await competitionsApi.closeVoting(compId);
+      push("success", res?.message || "Public voting stopped.");
+      reload();
+      onCompetitionUpdated?.();
+    } catch (e: any) {
+      push("error", e?.message || "Failed to stop voting.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDeleteAllMedia = async () => {
+    const ok = await confirm(
+      "Delete All Submission Media from Cloudinary",
+      "Permanently delete all uploaded images/videos/audio files for this competition from Cloudinary to free storage? Participant registrations and vote counts will remain intact."
+    );
+    if (!ok) return;
+    setBusyKey("delete-all-media");
+    try {
+      const res = await competitionsApi.deleteSubmissionMedia(compId, { delete_all: true });
+      push("success", res?.message || "Deleted submission media from Cloudinary.");
+      reload();
+      onCompetitionUpdated?.();
+    } catch (e: any) {
+      push("error", e?.message || "Failed to delete submission media.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleDeleteSingleMedia = async (sub: any) => {
+    const subId = sub.submission_id || sub._id;
+    const ok = await confirm(
+      "Delete Entry Media from Cloudinary",
+      `Permanently remove the uploaded file for ${sub.user_name || "this participant"} from Cloudinary? Their registration and votes remain saved.`
+    );
+    if (!ok) return;
+    setBusyKey(`del-media-${subId}`);
+    try {
+      const res = await competitionsApi.deleteSingleSubmissionMedia(compId, subId);
+      push("success", res?.message || "Submission media deleted.");
+      reload();
+    } catch (e: any) {
+      push("error", e?.message || "Failed to delete submission media.");
     } finally {
       setBusyKey(null);
     }
@@ -304,8 +382,14 @@ export function SubmissionGalleryPanel({
   }
 
   const galleryPublished = Boolean(data?.submissions_published || comp?.submissions_published);
-  const votingIsOpen = String(data?.voting_status || comp?.voting_status || "").toUpperCase() === "OPEN" && galleryPublished && !comp?.results_published;
+  const canPublishSubmissions = data?.can_publish_submissions ?? comp?.can_publish_submissions ?? true;
+  const publishBlockedReason = data?.publish_blocked_reason || comp?.publish_blocked_reason || null;
+  const effectiveVotingStatus = String(data?.voting_status || comp?.effective_voting_status || comp?.voting_status || "CLOSED").toUpperCase();
+  const canVoteNow = Boolean(data?.can_vote_now ?? (effectiveVotingStatus === "OPEN" && galleryPublished && !comp?.results_published));
+  const votingEndsAt = data?.voting_ends_at || comp?.voting_ends_at || null;
+  const votingDurationDays = data?.voting_duration_days ?? data?.voting_time ?? comp?.voting_duration_days ?? comp?.voting_time ?? null;
   const leaderboardPublished = Boolean(comp?.results_published || comp?.score_visible_for_public);
+  const mediaDeletedCount = Number(data?.media_deleted_count ?? 0);
   const hasVideoUpload =
     Boolean(comp?.allow_video_upload) ||
     (Array.isArray(comp?.submission_formats) && comp.submission_formats.includes("VIDEO_UPLOAD"));
@@ -329,48 +413,90 @@ export function SubmissionGalleryPanel({
               <span
                 className={cn(
                   "rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider border",
-                  galleryPublished
+                  canVoteNow
                     ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                    : effectiveVotingStatus === "ENDED"
+                    ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                    : galleryPublished
+                    ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
                     : "bg-amber-500/15 text-amber-300 border-amber-500/30"
                 )}
               >
-                {votingIsOpen
-                  ? "Public Voting: LIVE"
-                  : galleryPublished
-                  ? "Public Gallery: LIVE"
-                  : "Gallery: HIDDEN (Admin Review)"}
+                {canVoteNow
+                  ? `Voting: OPEN${votingEndsAt ? ` (ends ${formatDate(votingEndsAt, true)})` : ""}`
+                  : `Voting: ${effectiveVotingStatus}`}
               </span>
-              {isArtComp && (
-                <span
-                  className={cn(
-                    "rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider border",
-                    leaderboardPublished
-                      ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
-                      : "bg-slate-500/20 text-slate-300 border-slate-500/30"
-                  )}
-                >
-                  {leaderboardPublished ? "Leaderboard: PUBLISHED" : "Leaderboard: HIDDEN"}
+              <span
+                className={cn(
+                  "rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider border",
+                  leaderboardPublished
+                    ? "bg-sky-500/20 text-sky-300 border-sky-500/40"
+                    : "bg-slate-500/20 text-slate-300 border-slate-500/30"
+                )}
+              >
+                {leaderboardPublished ? "Leaderboard: PUBLISHED" : "Leaderboard: HIDDEN"}
+              </span>
+              {votingDurationDays != null && votingDurationDays > 0 && (
+                <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold border border-violet-500/30 bg-violet-500/15 text-violet-300">
+                  Window: {votingDurationDays} day(s)
+                </span>
+              )}
+              {mediaDeletedCount > 0 && (
+                <span className="rounded-full px-2.5 py-0.5 text-[10px] font-bold border border-rose-500/30 bg-rose-500/15 text-rose-300">
+                  {mediaDeletedCount} media cleared
                 </span>
               )}
             </div>
             <p className="mt-1 text-[11.5px] text-[var(--fg-muted)]">
               {isArtComp
-                ? "Step 1: After the Art Competition ends and competitors upload their drawing photos, click 'Open Public Voting'. Step 2: While voting runs, leaderboard stays hidden. Step 3: When voting finishes, click 'Close Voting & Publish Leaderboard' to reveal category-wise winners (no judges)."
-                : "Review uploaded artworks, dance videos, or music entries. Publish them when ready so normal users can view and vote, then pick winners by votes."}
+                ? "Step 1: After the registration deadline passes, publish all artwork photos to open public voting. Step 2: Stop voting when complete (or let the voting window expire). Step 3: Publish results to reveal the category-wise leaderboard (no judges)."
+                : "Review uploaded artworks, dance videos, or music entries. Publish all after the registration deadline to open voting, stop voting when complete, and publish results."}
             </p>
+            {!canPublishSubmissions && publishBlockedReason && (
+              <div className="mt-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-[11px] font-semibold text-amber-200">
+                {publishBlockedReason}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="sm"
-              variant="primary"
-              loading={busyKey === "publish-all"}
-              disabled={busyKey !== null}
-              onClick={handlePublishAll}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
-            >
-              <Send className="size-3.5 mr-1" /> {isArtComp ? "Open Public Voting (Publish Photos)" : "Publish All & Open Voting"}
-            </Button>
+            <div className="flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-1">
+              <input
+                type="number"
+                min={0}
+                step="0.5"
+                value={votingDaysInput}
+                onChange={(e) => setVotingDaysInput(e.target.value)}
+                placeholder="Days"
+                title="Voting window in days after publishing"
+                aria-label="Voting duration in days"
+                className="w-16 rounded-lg bg-[var(--surface)] px-2 py-1 text-[11px] font-bold text-white outline-none"
+              />
+              <Button
+                size="sm"
+                variant="primary"
+                loading={busyKey === "publish-all"}
+                disabled={busyKey !== null || !canPublishSubmissions}
+                onClick={handlePublishAll}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs disabled:opacity-50"
+                title={!canPublishSubmissions ? (publishBlockedReason || "Wait until registration deadline passes") : "Publish all valid entries and open public voting"}
+              >
+                <Send className="size-3.5 mr-1" /> {isArtComp ? "Public for Vote (Publish All)" : "Publish All & Open Voting"}
+              </Button>
+            </div>
+
+            {canVoteNow && (
+              <Button
+                size="sm"
+                variant="danger"
+                loading={busyKey === "stop-voting"}
+                disabled={busyKey !== null}
+                onClick={handleStopVoting}
+                className="text-xs font-bold"
+              >
+                <Square className="size-3 mr-1 fill-current" /> Stop Voting
+              </Button>
+            )}
 
             {galleryPublished && (
               <Button
@@ -405,9 +531,21 @@ export function SubmissionGalleryPanel({
                 onClick={handleFinalizeByVotes}
                 className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px]"
               >
-                <Trophy className="size-3.5 mr-1" /> {isArtComp ? "Close Voting & Publish Leaderboard" : "Pick Winners by Votes"}
+                <Trophy className="size-3.5 mr-1" /> Publish Results &amp; Leaderboard
               </Button>
             </div>
+
+            <Button
+              size="sm"
+              variant="danger"
+              loading={busyKey === "delete-all-media"}
+              disabled={busyKey !== null || submissions.length === 0}
+              onClick={handleDeleteAllMedia}
+              className="text-[11px] font-bold"
+              title="Delete all uploaded submission media files from Cloudinary (preserves registrations & votes)"
+            >
+              <Trash2 className="size-3.5 mr-1" /> Delete All Media
+            </Button>
 
             <button
               type="button"
@@ -679,6 +817,25 @@ export function SubmissionGalleryPanel({
                       >
                         <XCircle className="size-3 mr-1" /> Reject
                       </Button>
+                    )}
+
+                    {!s.media_deleted && media.url && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={busyKey === `del-media-${subId}`}
+                        disabled={busyKey !== null}
+                        onClick={() => handleDeleteSingleMedia(s)}
+                        className="text-[11px] text-rose-400 hover:text-rose-300 border border-rose-500/25"
+                        title="Delete this submission's file from Cloudinary (keeps registration & votes)"
+                      >
+                        <Trash2 className="size-3 mr-1" /> Delete Media
+                      </Button>
+                    )}
+                    {s.media_deleted && (
+                      <span className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[10px] font-bold text-rose-300">
+                        Media Cleared
+                      </span>
                     )}
                   </div>
                 </div>

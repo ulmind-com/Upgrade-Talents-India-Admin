@@ -1040,6 +1040,14 @@ export default function CompetitionsPage() {
               hint: "Weight of audience votes in final score (0-100%). Remaining % is assigned to judges.",
             },
             { name: "total_rounds", label: "Total competition rounds", type: "number", half: true, defaultValue: 3, placeholder: "e.g. 1, 2, or 3 rounds" },
+            {
+              name: "voting_duration_days",
+              label: "Voting window (days after publish)",
+              type: "number",
+              half: true,
+              placeholder: "e.g. 3 (optional)",
+              hint: "Number of days public voting stays open once admin publishes submissions.",
+            },
             { name: "score_visible_for_public", label: "Score visible for public", type: "toggle", half: true, defaultValue: false, hint: "When OFF, public scores are private; contestants only see their own score." },
             { name: "is_published", label: "Published", type: "toggle", half: true, defaultValue: false },
             {
@@ -1103,6 +1111,7 @@ export default function CompetitionsPage() {
               ? (r.audience_vote_weight <= 1.0 ? Math.round(r.audience_vote_weight * 100) : Math.round(r.audience_vote_weight))
               : 50,
             total_rounds: r.total_rounds ?? (Array.isArray(r.rounds) ? r.rounds.length : 3),
+            voting_duration_days: r.voting_duration_days ?? r.voting_time ?? "",
             score_visible_for_public: !!(r.score_visible_for_public || r.results_published),
             dynamic_submission_fields: Array.isArray(r.dynamic_submission_fields) && r.dynamic_submission_fields.length
               ? r.dynamic_submission_fields
@@ -1269,6 +1278,8 @@ export default function CompetitionsPage() {
                 audience_vote_weight: audienceWeight,
                 judge_score_weight: judgeWeight,
                 total_rounds: v.total_rounds ? Number(v.total_rounds) : undefined,
+                voting_duration_days: v.voting_duration_days !== "" && v.voting_duration_days != null ? Number(v.voting_duration_days) : null,
+                voting_time: v.voting_duration_days !== "" && v.voting_duration_days != null ? Number(v.voting_duration_days) : null,
                 score_visible_for_public: v.score_visible_for_public !== undefined ? !!v.score_visible_for_public : undefined,
                 judging_criteria: cleanCriteria,
                 allow_file_upload: hasFile,
@@ -1313,6 +1324,8 @@ export default function CompetitionsPage() {
               audience_voting_enabled: voteEnabled,
               judge_scoring_enabled: judgeEnabled,
               total_rounds: v.total_rounds ? Number(v.total_rounds) : 3,
+              voting_duration_days: v.voting_duration_days !== "" && v.voting_duration_days != null ? Number(v.voting_duration_days) : null,
+              voting_time: v.voting_duration_days !== "" && v.voting_duration_days != null ? Number(v.voting_duration_days) : null,
               score_visible_for_public: !!v.score_visible_for_public,
               audience_vote_weight: audienceWeight,
               judge_score_weight: judgeWeight,

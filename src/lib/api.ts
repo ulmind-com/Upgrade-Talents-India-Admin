@@ -227,6 +227,11 @@ export const cmsApi = {
   publishEvent: (id: string, q: any) => api<any>(`${cms}/events/${id}/publish`, { method: "PATCH", query: q }),
   visibilityEvent: (id: string, q: any) => api<any>(`${cms}/events/${id}/visibility`, { method: "PATCH", query: q }),
   reorderEvent: (id: string, q: any) => api<any>(`${cms}/events/${id}/reorder`, { method: "PATCH", query: q }),
+  toggleEventCashOnVenue: (id: string, cash_on_venue_enabled: boolean) =>
+    api<any>(`${cms}/events/${id}/cash-on-venue`, {
+      method: "PATCH",
+      body: { cash_on_venue_enabled },
+    }),
 
   listLiveEvents: () => api<any[]>(`${cms}/live-events`),
   createLiveEvent: (body: any) => api<any>(`${cms}/live-events`, { method: "POST", body }),
@@ -377,11 +382,25 @@ export const competitionsApi = {
       submission_ids?: string[];
       open_voting?: boolean;
       publish_competition?: boolean;
+      voting_duration_days?: number;
+      voting_time?: number;
     }
   ) =>
     api<any>(`${comp}/${compId}/submissions/publish`, {
       method: "POST",
       body: body ?? { open_voting: true, publish_competition: true },
+    }),
+  deleteSubmissionMedia: (
+    compId: string,
+    body?: { submission_ids?: string[]; delete_all?: boolean }
+  ) =>
+    api<any>(`${comp}/${compId}/submissions/delete-media`, {
+      method: "POST",
+      body: body ?? { delete_all: true },
+    }),
+  deleteSingleSubmissionMedia: (compId: string, subId: string) =>
+    api<any>(`${comp}/${compId}/submissions/${subId}/delete-media`, {
+      method: "POST",
     }),
   unpublishSubmissions: (compId: string, submissionIds?: string[]) =>
     api<any>(`${comp}/${compId}/submissions/unpublish`, {
