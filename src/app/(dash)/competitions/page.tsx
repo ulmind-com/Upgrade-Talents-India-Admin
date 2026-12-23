@@ -493,7 +493,15 @@ function CompetitionCategoriesBuilder({
 }
 
 const ALL_AUDIO_FORMATS = ["mp3", "wav", "m4a", "aac", "ogg", "opus", "flac", "amr", "wma", "aiff"];
-const ALL_IMAGE_FORMATS = ["png", "jpg", "jpeg", "webp", "gif", "heic", "heif", "avif", "tiff", "tif", "bmp"];
+const ALL_IMAGE_FORMATS = [
+  "jpg", "jpeg", "png", "webp", "avif", "gif",
+  "heic", "heif", "dng",
+  "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf", "orf", "rw2", "pef",
+  "svg", "ai", "eps", "pdf", "fig", "psd", "psb", "xcf", "kra", "afphoto", "afdesign",
+  "tiff", "tif", "bmp", "ico", "icns", "tga", "targa", "exr", "hdr", "jxl", "wbmp",
+];
+const ALL_IMAGE_ACCEPT = ["image/*", ...ALL_IMAGE_FORMATS.map((ext) => `.${ext}`)].join(",");
+const ADMIN_IMAGE_EXT_RE = new RegExp(`\\.(${ALL_IMAGE_FORMATS.join("|")})(\\?|$)`, "i");
 const ALL_VIDEO_FORMATS = ["mp4", "mov", "avi", "mkv", "webm", "m4v", "mpeg", "mpg", "mpe", "mpv", "m2v", "mpeg4", "qt", "flv", "wmv", "ts", "mts", "m2ts", "vob", "3gp", "3gpp", "3g2", "ogv", "ogm", "rmvb", "rm", "asf", "divx", "f4v", "mxf"];
 
 const isVideoUploadFieldCfg = (f: any): boolean => {
@@ -521,8 +529,8 @@ const SUBMISSION_PRESETS = [
         type: "IMAGE",
         required: true,
         allowed_formats: ALL_IMAGE_FORMATS,
-        max_size_mb: 25.0,
-        description: "Upload your drawing or artwork image (PNG, JPG, JPEG, WEBP, GIF, HEIC, AVIF, TIFF, BMP)",
+        max_size_mb: 50.0,
+        description: "Upload any drawing or artwork file (JPG, PNG, WEBP, AVIF, GIF, HEIC, HEIF, DNG, RAW, SVG, AI, EPS, PDF, FIG, PSD, PSB, XCF, KRA, AFPHOTO, AFDESIGN, TIFF, BMP, ICO, ICNS, TGA, EXR, HDR, JXL, WBMP — up to 50 MB)",
         display_order: 1,
       },
     ],
@@ -1726,7 +1734,7 @@ function CompetitionControls({
       ) : activeTab === "gallery" ? (
         <SubmissionGalleryPanel compId={id} comp={comp} onCompetitionUpdated={reload} />
       ) : activeTab === "participants" ? (
-        <CompetitionParticipantsPanel compId={id} compTitle={comp?.title || comp?.name} />
+        <CompetitionParticipantsPanel compId={id} compTitle={comp?.title || comp?.name} comp={comp} />
       ) : loading ? (
         <Loading rows={4} />
       ) : activeTab === "judges" ? (
@@ -2263,8 +2271,8 @@ function extractStageMediaList(item: any): StageMediaItem[] {
     const isYouTube = forcedYt ?? Boolean(getYouTubeEmbedUrlAdmin(url));
     const lu = url.toLowerCase();
     const isImage = !isYouTube && (
-      /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif|svg)(\?|$)/i.test(lu) ||
-      (lu.includes("res.cloudinary.com/") && lu.includes("/image/upload/") && !/\.(mp3|wav|m4a|ogg|opus|mp4|mov|avi|mkv|webm|pdf|zip)(\?|$)/i.test(lu))
+      ADMIN_IMAGE_EXT_RE.test(lu) ||
+      (lu.includes("res.cloudinary.com/") && lu.includes("/image/upload/") && !/\.(mp3|wav|m4a|ogg|opus|mp4|mov|avi|mkv|webm|zip)(\?|$)/i.test(lu))
     );
     const isDirectVideo = !isYouTube && !isImage && (
       forcedVideo === true ||
@@ -2585,6 +2593,149 @@ function ParticipantMusicDropzone({
       {!compact && (
         <p className="mt-1 text-[10px] text-[var(--fg-muted)]">
           Supports MP3, WAV, M4A, WhatsApp audio &amp; video files (MPEG, MP4, MOV — auto-converts to MP3 for Stage/Judges)
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ParticipantPhotoDropzone({
+  compId,
+  participant,
+  compact = false,
+  onUploaded,
+}: {
+  compId: string;
+  participant: any;
+  compact?: boolean;
+  onUploaded: (res: any) => void;
+}) {
+  const { push } = useToast();
+  const [dragging, setDragging] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const regId = participant?._id || participant?.registration_id;
+  const hasExistingPhoto = extractStageMediaList(participant).some((m) => m.isImage);
+  const pName = participant?.user_name || participant?.user_email || "Participant";
+
+  const handleUploadFile = async (file: File | null | undefined) => {
+    if (!file || !compId || !regId) return;
+    const baseMime = (file.type || "").split(";")[0].trim().toLowerCase();
+    const isLikelyPhoto =
+      baseMime.startsWith("image/") ||
+      ADMIN_IMAGE_EXT_RE.test(file.name) ||
+      baseMime === "application/pdf" ||
+      baseMime === "application/postscript" ||
+      baseMime === "application/illustrator" ||
+      baseMime === "application/photoshop" ||
+      baseMime === "application/x-photoshop" ||
+      baseMime === "application/octet-stream" ||
+      baseMime === "binary/octet-stream" ||
+      baseMime === "";
+    if (!isLikelyPhoto) {
+      push(
+        "error",
+        "Unsupported file. Please drop any photo/art file (JPG, PNG, WEBP, HEIC, HEIF, DNG, RAW, SVG, AI, EPS, PDF, FIG, PSD, PSB, XCF, KRA, AFPHOTO, AFDESIGN, TIFF, BMP, ICO, ICNS, TGA, EXR, HDR, JXL, WBMP)."
+      );
+      return;
+    }
+    setUploading(true);
+    try {
+      const res = await competitionsApi.uploadParticipantPhoto(compId, String(regId), file);
+      push(
+        "success",
+        hasExistingPhoto
+          ? `Replaced artwork/photo for ${pName} cleanly.`
+          : `Uploaded artwork/photo for ${pName} cleanly.`
+      );
+      onUploaded(res);
+    } catch (err: any) {
+      push("error", err?.message || "Failed to upload participant artwork/photo.");
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = "";
+    }
+  };
+
+  return (
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!uploading) setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setDragging(false);
+        if (uploading) return;
+        const dropped = e.dataTransfer?.files?.[0];
+        handleUploadFile(dropped);
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!uploading) inputRef.current?.click();
+      }}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if ((e.key === "Enter" || e.key === " ") && !uploading) {
+          e.preventDefault();
+          inputRef.current?.click();
+        }
+      }}
+      title="Drag & drop any photo, WhatsApp download, iPhone/Samsung HEIC, camera RAW, or design/art file here, or click to select"
+      className={cn(
+        "cursor-pointer select-none rounded-lg border border-dashed transition-all text-center",
+        compact ? "px-2 py-1.5" : "px-3.5 py-3",
+        dragging
+          ? "border-pink-400 bg-pink-500/20 text-pink-100 scale-[1.01] shadow-sm shadow-pink-500/20"
+          : hasExistingPhoto
+          ? "border-amber-500/35 bg-amber-500/5 text-amber-200/90 hover:border-amber-400 hover:bg-amber-500/15"
+          : "border-pink-500/40 bg-pink-500/10 text-pink-200 hover:border-pink-400 hover:bg-pink-500/20",
+        uploading && "pointer-events-none opacity-75"
+      )}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept={ALL_IMAGE_ACCEPT}
+        className="hidden"
+        disabled={uploading}
+        onChange={(e) => handleUploadFile(e.target.files?.[0])}
+      />
+      <div className="flex items-center justify-center gap-1.5">
+        {uploading ? (
+          <>
+            <Loader2 className="size-3 animate-spin text-pink-300 shrink-0" />
+            <span className="text-[10.5px] font-bold truncate">Uploading Artwork…</span>
+          </>
+        ) : (
+          <>
+            <Upload className="size-3 shrink-0" />
+            <span className="text-[10.5px] font-bold truncate">
+              {dragging
+                ? "Drop Photo / Art File Here"
+                : hasExistingPhoto
+                ? compact
+                  ? "Drop / Replace Photo"
+                  : "Drag & Drop New Photo / Art or Click to Replace"
+                : compact
+                ? "Drop / Upload Photo"
+                : "Drag & Drop Participant Photo / Art or Click to Upload"}
+            </span>
+          </>
+        )}
+      </div>
+      {!compact && (
+        <p className="mt-1 text-[10px] text-[var(--fg-muted)]">
+          Supports all phone, WhatsApp, RAW &amp; art files (JPG, PNG, WEBP, AVIF, GIF, HEIC, HEIF, DNG, CR2/CR3/NEF/ARW, SVG, AI, EPS, PDF, FIG, PSD, PSB, XCF, KRA, AFPHOTO, AFDESIGN, TIFF, BMP, ICO, ICNS, TGA, EXR, HDR, JXL, WBMP)
         </p>
       )}
     </div>
@@ -3452,7 +3603,23 @@ function CompetitionStagePanel({ compId, compTitle }: { compId: string; compTitl
   );
 }
 
-function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; compTitle?: string }) {
+function CompetitionParticipantsPanel({ compId, compTitle, comp }: { compId: string; compTitle?: string; comp?: any }) {
+  const compFormats: string[] = Array.isArray(comp?.submission_formats)
+    ? comp.submission_formats.map((f: any) => String(f || "").toUpperCase())
+    : [];
+  const compFields: any[] = Array.isArray(comp?.dynamic_submission_fields)
+    ? comp.dynamic_submission_fields
+    : [];
+  const isImageComp =
+    Boolean(comp?.allow_image_upload) ||
+    compFormats.includes("IMAGE") ||
+    compFields.some((f) => String(f?.type || "").toUpperCase() === "IMAGE");
+  const isAudioComp =
+    Boolean(comp?.allow_audio_upload) ||
+    compFormats.includes("AUDIO") ||
+    compFields.some((f) => String(f?.type || "").toUpperCase() === "AUDIO") ||
+    (!isImageComp && compFormats.length === 0);
+
   const [filterMode, setFilterMode] = useState<string>("ALL");
   const [search, setSearch] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -3460,7 +3627,7 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [selectedParticipant, setSelectedParticipant] = useState<any | null>(null);
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
-  const [resetBusy, setResetBusy] = useState<"leaderboard" | "all" | "music" | null>(null);
+  const [resetBusy, setResetBusy] = useState<"leaderboard" | "all" | "music" | "photos" | null>(null);
   const { confirm, dialog: confirmDialog } = useConfirm();
   const { push } = useToast();
 
@@ -3636,6 +3803,25 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
       reload();
     } catch (err: any) {
       push("error", err?.message || "Failed to delete competition music.");
+    } finally {
+      setResetBusy(null);
+    }
+  };
+
+  const handleDeleteAllPhotos = async () => {
+    const ok = await confirm(
+      "Delete All Uploaded Photos & Artworks",
+      "Permanently delete ALL uploaded photo/artwork files for every participant in this competition from both Cloudinary and the database? All participant profiles, registrations, attendance, payments, votes, and scores will remain intact."
+    );
+    if (!ok) return;
+    setResetBusy("photos");
+    try {
+      const res = await competitionsApi.deleteAllPhotos(compId);
+      push("success", res?.message || "All competition photos/artworks deleted successfully.");
+      setSelectedParticipant(null);
+      reload();
+    } catch (err: any) {
+      push("error", err?.message || "Failed to delete competition photos.");
     } finally {
       setResetBusy(null);
     }
@@ -3835,7 +4021,7 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
   },
   {
     key: "submission",
-    header: "Audio / Submitted Media",
+    header: isImageComp && !isAudioComp ? "Artwork / Photo Submission" : isImageComp && isAudioComp ? "Photo / Audio Media" : "Audio / Submitted Media",
     width: "250px",
     render: (r: any) => {
       const sub = r.submission;
@@ -3848,34 +4034,70 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
             </span>
           )}
           {mediaList.length > 0 && <InlineMediaPlayer item={r} compact />}
-          <ParticipantMusicDropzone
-            compId={compId}
-            participant={r}
-            compact
-            onUploaded={(res) => {
-              const rId = r._id || r.registration_id;
-              if (selectedParticipant && (selectedParticipant._id === rId || selectedParticipant.registration_id === rId)) {
-                setSelectedParticipant((prev: any) =>
-                  prev
-                    ? {
-                        ...prev,
-                        audio_url: res?.audio_url,
-                        submission_url: res?.submission_url,
-                        submission: {
-                          ...(prev.submission || {}),
-                          submission_id: res?.submission_id,
+          {isImageComp && (
+            <ParticipantPhotoDropzone
+              compId={compId}
+              participant={r}
+              compact
+              onUploaded={(res) => {
+                const rId = r._id || r.registration_id;
+                if (selectedParticipant && (selectedParticipant._id === rId || selectedParticipant.registration_id === rId)) {
+                  setSelectedParticipant((prev: any) =>
+                    prev
+                      ? {
+                          ...prev,
+                          image_url: res?.image_url,
+                          artwork_url: res?.artwork_url,
+                          primary_image_url: res?.primary_image_url,
+                          submission_url: res?.submission_url,
+                          submission: {
+                            ...(prev.submission || {}),
+                            submission_id: res?.submission_id,
+                            image_url: res?.image_url,
+                            artwork_url: res?.artwork_url,
+                            primary_image_url: res?.primary_image_url,
+                            submission_url: res?.submission_url,
+                            files: res?.files,
+                            status: prev.submission?.status || "SUBMITTED",
+                          },
+                        }
+                      : null
+                  );
+                }
+                reload();
+              }}
+            />
+          )}
+          {isAudioComp && (
+            <ParticipantMusicDropzone
+              compId={compId}
+              participant={r}
+              compact
+              onUploaded={(res) => {
+                const rId = r._id || r.registration_id;
+                if (selectedParticipant && (selectedParticipant._id === rId || selectedParticipant.registration_id === rId)) {
+                  setSelectedParticipant((prev: any) =>
+                    prev
+                      ? {
+                          ...prev,
                           audio_url: res?.audio_url,
                           submission_url: res?.submission_url,
-                          files: res?.files,
-                          status: prev.submission?.status || "SUBMITTED",
-                        },
-                      }
-                    : null
-                );
-              }
-              reload();
-            }}
-          />
+                          submission: {
+                            ...(prev.submission || {}),
+                            submission_id: res?.submission_id,
+                            audio_url: res?.audio_url,
+                            submission_url: res?.submission_url,
+                            files: res?.files,
+                            status: prev.submission?.status || "SUBMITTED",
+                          },
+                        }
+                      : null
+                  );
+                }
+                reload();
+              }}
+            />
+          )}
         </div>
       );
     },
@@ -4402,23 +4624,44 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
       {/* ── Cleanup & Reset Controls Bar ── */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-rose-500/25 bg-rose-500/[0.06] px-3.5 py-2.5">
         <div className="min-w-0">
-          <p className="text-[11.5px] font-bold text-rose-200">Clean Test Entries, Music &amp; Reset Leaderboard</p>
+          <p className="text-[11.5px] font-bold text-rose-200">
+            {isImageComp && !isAudioComp
+              ? "Clean Test Entries, Photos & Reset Leaderboard"
+              : "Clean Test Entries, Music & Reset Leaderboard"}
+          </p>
           <p className="text-[10.5px] text-[var(--fg-muted)]">
-            Delete all uploaded music tracks while keeping users intact, clear only votes/scores, or reset all registrations &amp; leaderboard back to 0.
+            {isImageComp && !isAudioComp
+              ? "Delete all uploaded photo/artwork files from Cloudinary & DB while keeping users intact, clear only votes/scores, or reset all registrations & leaderboard back to 0."
+              : "Delete all uploaded music tracks while keeping users intact, clear only votes/scores, or reset all registrations & leaderboard back to 0."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            type="button"
-            variant="danger"
-            size="sm"
-            loading={resetBusy === "music"}
-            disabled={resetBusy !== null}
-            onClick={handleDeleteAllMusic}
-            className="text-[11px]"
-          >
-            <Music className="size-3.5" /> Delete All Music
-          </Button>
+          {isImageComp && (
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              loading={resetBusy === "photos"}
+              disabled={resetBusy !== null}
+              onClick={handleDeleteAllPhotos}
+              className="text-[11px]"
+            >
+              <Trash2 className="size-3.5" /> Delete All Photos
+            </Button>
+          )}
+          {isAudioComp && (
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              loading={resetBusy === "music"}
+              disabled={resetBusy !== null}
+              onClick={handleDeleteAllMusic}
+              className="text-[11px]"
+            >
+              <Music className="size-3.5" /> Delete All Music
+            </Button>
+          )}
           <Button
             type="button"
             variant="secondary"
@@ -4900,39 +5143,80 @@ function CompetitionParticipantsPanel({ compId, compTitle }: { compId: string; c
               </div>
             )}
 
-            {/* Super Admin Music Upload / Replacement Dropzone */}
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] flex items-center gap-1.5">
-                  <Music className="size-3.5 text-emerald-400" /> Participant Music Track (Admin Upload / Replace)
-                </h4>
+            {/* Super Admin Artwork / Music Upload / Replacement Dropzone */}
+            {isImageComp && (
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] flex items-center gap-1.5">
+                    <ImageIcon className="size-3.5 text-pink-400" /> Participant Artwork / Photo (Admin Upload / Replace)
+                  </h4>
+                </div>
+                <InlineMediaPlayer item={selectedParticipant} />
+                <ParticipantPhotoDropzone
+                  compId={compId}
+                  participant={selectedParticipant}
+                  onUploaded={(res) => {
+                    setSelectedParticipant((prev: any) =>
+                      prev
+                        ? {
+                            ...prev,
+                            image_url: res?.image_url,
+                            artwork_url: res?.artwork_url,
+                            primary_image_url: res?.primary_image_url,
+                            submission_url: res?.submission_url,
+                            submission: {
+                              ...(prev.submission || {}),
+                              submission_id: res?.submission_id,
+                              image_url: res?.image_url,
+                              artwork_url: res?.artwork_url,
+                              primary_image_url: res?.primary_image_url,
+                              submission_url: res?.submission_url,
+                              files: res?.files,
+                              status: prev.submission?.status || "SUBMITTED",
+                            },
+                          }
+                        : null
+                    );
+                    reload();
+                  }}
+                />
               </div>
-              <InlineMediaPlayer item={selectedParticipant} />
-              <ParticipantMusicDropzone
-                compId={compId}
-                participant={selectedParticipant}
-                onUploaded={(res) => {
-                  setSelectedParticipant((prev: any) =>
-                    prev
-                      ? {
-                          ...prev,
-                          audio_url: res?.audio_url,
-                          submission_url: res?.submission_url,
-                          submission: {
-                            ...(prev.submission || {}),
-                            submission_id: res?.submission_id,
+            )}
+
+            {isAudioComp && (
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--fg-muted)] flex items-center gap-1.5">
+                    <Music className="size-3.5 text-emerald-400" /> Participant Music Track (Admin Upload / Replace)
+                  </h4>
+                </div>
+                <InlineMediaPlayer item={selectedParticipant} />
+                <ParticipantMusicDropzone
+                  compId={compId}
+                  participant={selectedParticipant}
+                  onUploaded={(res) => {
+                    setSelectedParticipant((prev: any) =>
+                      prev
+                        ? {
+                            ...prev,
                             audio_url: res?.audio_url,
                             submission_url: res?.submission_url,
-                            files: res?.files,
-                            status: prev.submission?.status || "SUBMITTED",
-                          },
-                        }
-                      : null
-                  );
-                  reload();
-                }}
-              />
-            </div>
+                            submission: {
+                              ...(prev.submission || {}),
+                              submission_id: res?.submission_id,
+                              audio_url: res?.audio_url,
+                              submission_url: res?.submission_url,
+                              files: res?.files,
+                              status: prev.submission?.status || "SUBMITTED",
+                            },
+                          }
+                        : null
+                    );
+                    reload();
+                  }}
+                />
+              </div>
+            )}
 
             {/* Registration Details Grid */}
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 flex flex-col gap-3">

@@ -31,7 +31,9 @@ import { cn, formatDate } from "@/lib/utils";
 const VIDEO_EXT_RE = /\.(mp4|mov|avi|mkv|webm|m4v|mpeg|mpg|mpe|mpv|m2v|mpeg4|qt|flv|wmv|ts|mts|m2ts|vob|ogv|ogm|3gp|3gpp|3g2|rmvb|rm|asf|divx|f4v|mxf)(\?|$)/i;
 const TRANSCODE_VIDEO_EXT_RE = /\.(avi|mkv|wmv|flv|vob|3gp|3gpp|3g2|ts|mts|m2ts)(\?|$)/i;
 const AUDIO_EXT_RE = /\.(mp3|wav|wave|aac|ogg|oga|m4a|m4b|m4r|flac|opus|amr|awb|wma|aiff|aif|caf|weba|mka|mpga|mp2|mid|midi)(\?|$)/i;
-const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif|svg)(\?|$)/i;
+const BROWSER_IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|avif|svg|ico)(\?|$)/i;
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|avif|gif|heic|heif|dng|cr2|cr3|nef|nrw|arw|srf|sr2|raf|orf|rw2|pef|svg|ai|eps|pdf|fig|psd|psb|xcf|kra|afphoto|afdesign|tiff?|bmp|ico|icns|tga|targa|exr|hdr|jxl|wbmp)(\?|$)/i;
+const PDF_EXT_RE = /\.pdf(\?|$)/i;
 
 export function getPlayableCloudinaryVideoUrl(url: string): string {
   if (!url) return url;
@@ -258,19 +260,24 @@ export function SubmissionGalleryPanel({
   };
 
   const handleDeleteAllMedia = async () => {
+    const label = isArtComp ? "Delete All Photos from Cloudinary" : "Delete All Submission Media from Cloudinary";
     const ok = await confirm(
-      "Delete All Submission Media from Cloudinary",
-      "Permanently delete all uploaded images/videos/audio files for this competition from Cloudinary to free storage? Participant registrations and vote counts will remain intact."
+      label,
+      isArtComp
+        ? "Permanently delete all uploaded artwork/photo files for this competition from Cloudinary and the database? Participant registrations, payments, attendance, votes, and scores will remain intact."
+        : "Permanently delete all uploaded images/videos/audio files for this competition from Cloudinary to free storage? Participant registrations and vote counts will remain intact."
     );
     if (!ok) return;
     setBusyKey("delete-all-media");
     try {
-      const res = await competitionsApi.deleteSubmissionMedia(compId, { delete_all: true });
-      push("success", res?.message || "Deleted submission media from Cloudinary.");
+      const res = isArtComp
+        ? await competitionsApi.deleteAllPhotos(compId)
+        : await competitionsApi.deleteSubmissionMedia(compId, { delete_all: true });
+      push("success", res?.message || (isArtComp ? "Deleted all photos from Cloudinary and database." : "Deleted submission media from Cloudinary."));
       reload();
       onCompetitionUpdated?.();
     } catch (e: any) {
-      push("error", e?.message || "Failed to delete submission media.");
+      push("error", e?.message || (isArtComp ? "Failed to delete all photos." : "Failed to delete submission media."));
     } finally {
       setBusyKey(null);
     }
@@ -542,9 +549,13 @@ export function SubmissionGalleryPanel({
               disabled={busyKey !== null || submissions.length === 0}
               onClick={handleDeleteAllMedia}
               className="text-[11px] font-bold"
-              title="Delete all uploaded submission media files from Cloudinary (preserves registrations & votes)"
+              title={
+                isArtComp
+                  ? "Delete all uploaded photo/artwork files from Cloudinary and database (preserves users, registrations & votes)"
+                  : "Delete all uploaded submission media files from Cloudinary (preserves registrations & votes)"
+              }
             >
-              <Trash2 className="size-3.5 mr-1" /> Delete All Media
+              <Trash2 className="size-3.5 mr-1" /> {isArtComp ? "Delete All Photos" : "Delete All Media"}
             </Button>
 
             <button
@@ -670,27 +681,57 @@ export function SubmissionGalleryPanel({
                 {/* Media Preview Box */}
                 <div className="relative bg-black/50 border-b border-[var(--border)]">
                   {media.kind === "image" && media.url ? (
-                    <div className="group relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
-                      <img
-                        src={media.url}
-                        alt={s.title || s.user_name || "Submitted artwork"}
-                        referrerPolicy="no-referrer"
-                        className="size-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPreviewItem({
-                            url: media.url,
-                            title: s.title || "Submitted Artwork",
-                            author: s.user_name || s.user_email || "Participant",
-                          })
-                        }
-                        className="cursor-pointer absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg bg-black/75 px-2.5 py-1 text-[10.5px] font-bold text-white border border-white/15 hover:bg-black"
-                      >
-                        <Maximize2 className="size-3" /> Full View
-                      </button>
-                    </div>
+                    PDF_EXT_RE.test(media.url) ? (
+                      <div className="group relative aspect-[4/3] w-full overflow-hidden bg-slate-950 flex flex-col items-center justify-center gap-2 p-4 text-center">
+                        <span className="rounded-lg bg-pink-500/20 border border-pink-400/30 px-2.5 py-1 text-[10px] font-black uppercase text-pink-200">
+                          PDF Artwork
+                        </span>
+                        <a
+                          href={media.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-[11px] font-bold text-white"
+                        >
+                          <ExternalLink className="size-3.5" /> Open / View PDF
+                        </a>
+                      </div>
+                    ) : BROWSER_IMAGE_EXT_RE.test(media.url) || (media.url.includes("res.cloudinary.com/") && media.url.includes("/image/upload/")) ? (
+                      <div className="group relative aspect-[4/3] w-full overflow-hidden bg-slate-950">
+                        <img
+                          src={media.url}
+                          alt={s.title || s.user_name || "Submitted artwork"}
+                          referrerPolicy="no-referrer"
+                          className="size-full object-contain transition-transform duration-300 group-hover:scale-[1.02]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewItem({
+                              url: media.url,
+                              title: s.title || "Submitted Artwork",
+                              author: s.user_name || s.user_email || "Participant",
+                            })
+                          }
+                          className="cursor-pointer absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-lg bg-black/75 px-2.5 py-1 text-[10.5px] font-bold text-white border border-white/15 hover:bg-black"
+                        >
+                          <Maximize2 className="size-3" /> Full View
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 bg-slate-950 p-4 text-center">
+                        <span className="rounded-lg bg-violet-500/20 border border-violet-400/30 px-2.5 py-1 text-[10px] font-black uppercase text-violet-200">
+                          {(media.url.split("?")[0].split(".").pop() || "ART").toUpperCase()} File
+                        </span>
+                        <a
+                          href={media.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-[11px] font-bold text-white"
+                        >
+                          <ExternalLink className="size-3.5" /> Open / Download Artwork
+                        </a>
+                      </div>
+                    )
                   ) : media.kind === "video" && media.playableUrl ? (
                     <div className="aspect-video w-full bg-black flex flex-col">
                       <video

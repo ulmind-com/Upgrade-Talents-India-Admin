@@ -363,8 +363,16 @@ export const competitionsApi = {
     fd.append("file", file);
     return api<any>(`${comp}/${compId}/participants/${regId}/upload-music`, { method: "POST", form: fd });
   },
+  uploadParticipantPhoto: (compId: string, regId: string, file: File, fieldName?: string) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (fieldName) fd.append("field_name", fieldName);
+    return api<any>(`${comp}/${compId}/participants/${regId}/upload-photo`, { method: "POST", form: fd });
+  },
   deleteAllMusic: (compId: string) =>
     api<any>(`${comp}/${compId}/delete-all-music`, { method: "DELETE" }),
+  deleteAllPhotos: (compId: string) =>
+    api<any>(`${comp}/${compId}/delete-all-photos`, { method: "DELETE" }),
   submissions: (
     compId: string,
     q?: {
