@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   Eye,
@@ -141,6 +141,11 @@ export function SubmissionGalleryPanel({
   const { confirm, dialog: confirmDialog } = useConfirm();
 
   const [category, setCategory] = useState<string>("ALL");
+  const [selectedRound, setSelectedRound] = useState<number | null>(
+    typeof comp?.current_round === "number" && comp.current_round > 0 && Array.isArray(comp?.rounds) && comp.rounds.length > 1
+      ? comp.current_round
+      : null
+  );
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [visibilityFilter, setVisibilityFilter] = useState<"ALL" | "PUBLISHED" | "HIDDEN">("ALL");
   const [search, setSearch] = useState("");
@@ -157,10 +162,25 @@ export function SubmissionGalleryPanel({
   const [rejectTarget, setRejectTarget] = useState<{ id: string; name: string } | null>(null);
   const [rejectReason, setRejectReason] = useState("");
 
+  const roundInitializedRef = useRef(false);
   const { data, loading, reload } = useResource(
-    () => (!compId ? Promise.resolve(null) : competitionsApi.submissions(compId, { limit: 300 })),
-    [compId]
+    () =>
+      !compId
+        ? Promise.resolve(null)
+        : competitionsApi.submissions(compId, {
+            limit: 300,
+            ...(selectedRound != null ? { round_number: selectedRound } : {}),
+          }),
+    [compId, selectedRound]
   );
+
+  useEffect(() => {
+    if (roundInitializedRef.current) return;
+    if (data && Number(data.total_rounds ?? 1) > 1 && typeof data.current_round === "number") {
+      roundInitializedRef.current = true;
+      if (selectedRound === null) setSelectedRound(data.current_round);
+    }
+  }, [data, selectedRound]);
 
   useRealtimeSubscription(
     compId ? [`competition:${compId}`, "admin:competitions", "global"] : ["admin:competitions"],
@@ -228,6 +248,7 @@ export function SubmissionGalleryPanel({
       const res = await competitionsApi.publishSubmissions(compId, {
         open_voting: true,
         publish_competition: true,
+        ...(selectedRound != null ? { round_number: selectedRound } : {}),
         ...(parsedDays !== undefined ? { voting_duration_days: parsedDays, voting_time: parsedDays } : {}),
       });
       push("success", res?.message || "Submissions published for public viewing and voting.");
@@ -588,6 +609,54 @@ export function SubmissionGalleryPanel({
       </div>
 
       {/* ── Filters & Search ── */}
+      {Array.isArray(data?.rounds) && data.rounds.length > 1 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-2.5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--fg-subtle)] px-1.5">
+            Round:
+          </span>
+          {data.rounds.map((r: any) => {
+            const rNum = Number(r.round_number);
+            const active = selectedRound === rNum;
+            const isCurr = rNum === Number(data.current_round ?? 1);
+            return (
+              <button
+                key={rNum}
+                type="button"
+                onClick={() => {
+                  setSelectedRound(rNum);
+                  setCategory("ALL");
+                }}
+                className={cn(
+                  "cursor-pointer inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition-all",
+                  active
+                    ? "border-pink-500 bg-pink-500 text-white"
+                    : "border-[var(--border)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-white"
+                )}
+              >
+                <span>{r.name || `Round ${rNum}`}</span>
+                {isCurr && (
+                  <span className={cn("rounded-full px-1.5 py-0.5 text-[9px] font-black uppercase", active ? "bg-black/25 text-white" : "bg-emerald-500/20 text-emerald-300")}>
+                    Active
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSelectedRound(null)}
+            className={cn(
+              "cursor-pointer rounded-full border px-3 py-1 text-[11px] font-bold transition-all",
+              selectedRound === null
+                ? "border-[var(--brand)] bg-[var(--brand)] text-white"
+                : "border-[var(--border)] bg-[var(--surface)] text-[var(--fg-muted)] hover:text-white"
+            )}
+          >
+            All Rounds
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface-2)] p-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <button

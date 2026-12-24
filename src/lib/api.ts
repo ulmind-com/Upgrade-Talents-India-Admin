@@ -379,6 +379,7 @@ export const competitionsApi = {
       category?: string;
       status?: string;
       published_only?: boolean;
+      round_number?: number;
       search?: string;
       skip?: number;
       limit?: number;
@@ -392,6 +393,7 @@ export const competitionsApi = {
       publish_competition?: boolean;
       voting_duration_days?: number;
       voting_time?: number;
+      round_number?: number;
     }
   ) =>
     api<any>(`${comp}/${compId}/submissions/publish`, {
