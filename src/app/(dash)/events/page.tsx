@@ -127,7 +127,7 @@ export default function EventsPage() {
   useRealtimeSubscription(["admin:events", "admin:all"], () => {
     loadGlobalBookingStats();
     fetchEvents();
-  }, 10000);
+  }, 45000);
 
   const togglePublish = async (row: any, reload: () => void) => {
     try {

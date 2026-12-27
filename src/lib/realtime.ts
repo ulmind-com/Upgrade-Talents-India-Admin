@@ -16,15 +16,23 @@ class AdminRealtimeClient {
   private isConnecting: boolean = false;
   private reconnectTimeout: any = null;
   private reconnectAttempts: number = 0;
+  private lastHiddenAt: number = 0;
 
   constructor() {
     if (typeof window !== "undefined") {
       // Connect when online or tab becomes visible
       window.addEventListener("online", () => this.connect());
       document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") {
+          this.lastHiddenAt = Date.now();
+          return;
+        }
         if (document.visibilityState === "visible") {
           this.connect();
-          this.notifyAll({ channel: "admin:sync", event: "TAB_VISIBLE", data: {}, timestamp: new Date().toISOString() });
+          const hiddenMs = this.lastHiddenAt ? Date.now() - this.lastHiddenAt : 0;
+          if (hiddenMs >= 30000) {
+            this.notifyAll({ channel: "admin:sync", event: "TAB_VISIBLE", data: {}, timestamp: new Date().toISOString() });
+          }
         }
       });
     }
@@ -111,10 +119,12 @@ class AdminRealtimeClient {
 
   private scheduleReconnect() {
     if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
-    const delay = Math.min(1000 * Math.pow(1.5, this.reconnectAttempts), 10000);
+    const delay = Math.min(1000 * Math.pow(1.6, this.reconnectAttempts), 30000);
     this.reconnectAttempts++;
     this.reconnectTimeout = setTimeout(() => {
-      this.connect();
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        this.connect();
+      }
     }, delay);
   }
 
@@ -187,9 +197,10 @@ export function useRealtimeSubscription(
       adminRealtime.subscribe(ch, (e) => cbRef.current(e))
     );
 
-    // Fallback sync polling only when disconnected
+    // Fallback sync polling only when disconnected (minimum 30s floor to avoid hammering backend)
     let interval: any = null;
     if (fallbackIntervalMs > 0) {
+      const safeMs = Math.max(fallbackIntervalMs, 30000);
       interval = setInterval(() => {
         if (!adminRealtime.isConnected() && typeof document !== "undefined" && document.visibilityState === "visible") {
           cbRef.current({
@@ -199,7 +210,7 @@ export function useRealtimeSubscription(
             timestamp: new Date().toISOString(),
           });
         }
-      }, fallbackIntervalMs);
+      }, safeMs);
     }
 
     return () => {

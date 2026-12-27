@@ -189,7 +189,7 @@ export function SubmissionGalleryPanel({
       if (compId && targetCid && targetCid !== String(compId)) return;
       reload();
     },
-    10000
+    45000
   );
 
   const submissions: any[] = Array.isArray(data?.submissions) ? data.submissions : [];

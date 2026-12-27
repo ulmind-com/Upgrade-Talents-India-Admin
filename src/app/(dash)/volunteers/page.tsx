@@ -46,7 +46,7 @@ export default function VolunteersPage() {
   // Real-time synchronization for volunteer duty statistics & live check-in counts
   useRealtimeSubscription(["admin:volunteers", "admin:events"], () => {
     reload();
-  }, 10000);
+  }, 45000);
 
   const volunteers: Volunteer[] = useMemo(() => {
     return toRows(rawVolunteers);

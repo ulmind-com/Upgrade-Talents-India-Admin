@@ -211,7 +211,7 @@ export function EventVolunteersModal({
     () => {
       loadData(true);
     },
-    7000
+    30000
   );
 
   // Volunteer counts
