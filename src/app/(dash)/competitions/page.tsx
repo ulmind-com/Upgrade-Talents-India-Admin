@@ -16,7 +16,7 @@ import { Button, Field, Input, Modal, Panel, StatusBadge, Loading, useResource, 
 import { KeyValues, StatCard } from "@/components/Dash";
 import { useToast } from "@/components/Providers";
 import VerifiedBadge from "@/components/VerifiedBadge";
-import { competitionsApi, judgesApi, safe, toRows } from "@/lib/api";
+import { API_BASE, competitionsApi, judgesApi, safe, toRows } from "@/lib/api";
 import { CompetitionCard } from "./CompetitionCard";
 import { SubmissionGalleryPanel, getPlayableCloudinaryVideoUrl } from "./SubmissionGalleryPanel";
 import { UserAvatar } from "./UserAvatar";
@@ -6766,7 +6766,7 @@ function ShareCompetitionAdminModal({
   const compId = String(rowId(comp));
   const publicUrl = `https://upgradetalentsindia.in/competitions/${compId}`;
   const registerUrl = `https://upgradetalentsindia.in/competitions/${compId}?action=register#register`;
-  const shareRedirectUrl = `https://api.upgradetalentsindia.in/api/v1/share/competition/${compId}`;
+  const shareRedirectUrl = `${API_BASE}/api/v1/share/competition/${compId}`;
 
   const title = comp.title || comp.name || "Upgrade Talents Competition";
   const category = comp.category || "Talent Competition";
